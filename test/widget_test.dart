@@ -233,12 +233,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Test User'), findsOneWidget);
-      expect(find.text('@testuser'), findsOneWidget);
+     expect(find.text('@testuser'), findsNWidgets(2));
       expect(find.text('Testing GC.'), findsOneWidget);
       expect(find.text('Log out'), findsOneWidget);
 
-      await _tapVisible(tester, find.text('Account information'));
-      await tester.pump(const Duration(milliseconds: 400));
+      // Open the profile's three-dot menu.
+await tester.tap(find.byTooltip('Profile menu'));
+await tester.pumpAndSettle();
+
+// Open Account information from the menu.
+await tester.tap(find.text('Account information'));
+await tester.pumpAndSettle();
 
       expect(find.text('test@example.com'), findsOneWidget);
       expect(find.text(_testProfile.id), findsOneWidget);
