@@ -1,33 +1,18 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const String _supabasePublishableKey =
-    String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-
-class GCBackendConfig {
-  static const String url = _supabaseUrl;
-  static const String publishableKey = _supabasePublishableKey;
-
-  static bool get isConfigured =>
-      url.startsWith('https://') &&
-      url.endsWith('.supabase.co') &&
-      publishableKey.isNotEmpty;
-}
+import 'gc_backend.dart';
+import 'gc_profile.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Supabase is initialized only when valid project values are supplied
-  // through --dart-define. The app can still open in preview mode otherwise.
-  if (GCBackendConfig.isConfigured) {
-    await Supabase.initialize(
-      url: GCBackendConfig.url,
-      publishableKey: GCBackendConfig.publishableKey,
-    );
-  }
+  // Supabase must be ready (and any saved session restored) before the first
+  // screen is built, because AuthGate decides what to show from the real session.
+  await GCBackend.init();
 
   runApp(const GCApp());
 }
@@ -55,163 +40,314 @@ class GCApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const AuthFlowPage(),
+      home: const AuthGate(),
     );
   }
 }
 
 
-class AuthFlowPage extends StatefulWidget {
-  const AuthFlowPage({super.key});
+// ---------------------------------------------------------------------------
+// Authentication
+//
+// AuthGate follows the REAL Supabase session. Signing in, signing out and a
+// restored session all arrive through GCBackend.authChanges, so no screen has
+// to navigate by hand after an auth call.
+// ---------------------------------------------------------------------------
+
+enum _GateStage { configError, signedOut, loading, loadError, needsProfile, ready }
+
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
 
   @override
-  State<AuthFlowPage> createState() => _AuthFlowPageState();
+  State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthFlowPageState extends State<AuthFlowPage> {
-  int step = 0;
-  String selectedEmail = '';
-  final TextEditingController passwordController = TextEditingController();
-  final TextEditingController confirmPasswordController = TextEditingController();
-  final TextEditingController nameController = TextEditingController();
-  final TextEditingController usernameController = TextEditingController();
+class _AuthGateState extends State<AuthGate> {
+  StreamSubscription<AuthState>? _authSubscription;
+  _GateStage _stage = _GateStage.signedOut;
+  String? _userId;
+  String _email = '';
+  GCProfile? _profile;
+  String _errorMessage = '';
+  int _loadId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+
+    if (!GCBackend.isReady) {
+      _stage = _GateStage.configError;
+      _errorMessage =
+          GCBackend.initError ?? 'The GC backend could not be started.';
+      return;
+    }
+
+    _authSubscription = GCBackend.authChanges.listen(
+      _onAuthChanged,
+      onError: _onAuthStreamError,
+    );
+
+    // Supabase.initialize() (awaited in main) has already restored a saved
+    // session, and its "initial session" event was sent before this widget
+    // existed, so read the current user directly.
+    final user = GCBackend.currentUser;
+    if (user != null) {
+      _userId = user.id;
+      _email = user.email ?? '';
+      _stage = _GateStage.loading;
+      unawaited(_loadProfile(user.id));
+    }
+  }
 
   @override
   void dispose() {
-    passwordController.dispose();
-    confirmPasswordController.dispose();
-    nameController.dispose();
-    usernameController.dispose();
+    _authSubscription?.cancel();
     super.dispose();
   }
 
-  Future<void> chooseGoogleAccount() async {
-    final email = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: GCApp.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+  void _onAuthStreamError(Object error, StackTrace stackTrace) {
+    // Background failures such as a token refresh while offline. Anything the
+    // user is waiting on reports its own error, so only log here.
+    debugPrint('GC: auth stream error: $error');
+  }
+
+  void _onAuthChanged(AuthState data) {
+    if (!mounted) return;
+    final user = data.session?.user;
+
+    // Same user as before (token refresh, user updated, repeated sign-in
+    // event): keep the current screen.
+    if (user?.id == _userId) {
+      final newEmail = user?.email;
+      if (newEmail != null && newEmail != _email) {
+        setState(() => _email = newEmail);
+      }
+      return;
+    }
+
+    _userId = user?.id;
+    _loadId++; // ignore any profile load that is still in flight
+
+    if (user == null) {
+      // Signed out (or the session ended): close screens and dialogs that were
+      // opened on top of the previous user's Home.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _profile = null;
+        _email = '';
+        _stage = _GateStage.signedOut;
+      });
+      return;
+    }
+
+    setState(() {
+      _profile = null;
+      _email = user.email ?? '';
+      _stage = _GateStage.loading;
+    });
+    unawaited(_loadProfile(user.id));
+  }
+
+  Future<void> _loadProfile(String userId) async {
+    final loadId = ++_loadId;
+    try {
+      final profile = await GCBackend.fetchProfile(userId);
+      if (!mounted || loadId != _loadId) return;
+      setState(() {
+        _profile = profile;
+        _stage = profile == null ? _GateStage.needsProfile : _GateStage.ready;
+      });
+    } on GCException catch (error) {
+      if (!mounted || loadId != _loadId) return;
+      setState(() {
+        _errorMessage = error.message;
+        _stage = _GateStage.loadError;
+      });
+    }
+  }
+
+  void _retryLoad() {
+    final userId = _userId;
+    if (userId == null) return;
+    setState(() => _stage = _GateStage.loading);
+    unawaited(_loadProfile(userId));
+  }
+
+  void _onProfileCreated(GCProfile profile) {
+    setState(() {
+      _profile = profile;
+      _stage = _GateStage.ready;
+    });
+  }
+
+  void _onProfileChanged(GCProfile profile) {
+    setState(() => _profile = profile);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget page = switch (_stage) {
+      _GateStage.configError => _GateMessagePage(
+          icon: Icons.settings_suggest_outlined,
+          title: 'GC can’t start yet',
+          message: _errorMessage,
+        ),
+      _GateStage.signedOut => const AuthFlowPage(),
+      _GateStage.loading => const _GateMessagePage(
+          busy: true,
+          title: 'Getting GC ready…',
+          message: '',
+        ),
+      _GateStage.loadError => _GateMessagePage(
+          icon: Icons.cloud_off_rounded,
+          title: 'Couldn’t load your profile',
+          message: _errorMessage,
+          actions: [
+            _gcPrimaryButton(label: 'Try again', onPressed: _retryLoad),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => _gcSignOut(context),
+              child: const Text('Log out'),
+            ),
+          ],
+        ),
+      _GateStage.needsProfile => ProfileSetupPage(
+          userId: _userId ?? '',
+          email: _email,
+          onCreated: _onProfileCreated,
+        ),
+      _GateStage.ready => HomePage(
+          profile: _profile!,
+          email: _email,
+          onProfileChanged: _onProfileChanged,
+        ),
+    };
+
+    // Same fade + slight upward slide GC used when moving into Home.
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 420),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.025),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 24, 22, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Center(
-                child: Icon(Icons.horizontal_rule_rounded, color: Colors.white30, size: 38),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Choose an account',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'This is a preview of the Google account step. Real Google sign-in will be connected with the backend.',
-                style: TextStyle(color: Colors.white60, height: 1.45),
-              ),
-              const SizedBox(height: 20),
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFF6741A5),
-                  child: Text('D', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      child: KeyedSubtree(key: ValueKey<_GateStage>(_stage), child: page),
+    );
+  }
+}
+
+/// Signs out of Supabase. The screen changes through the auth stream.
+Future<void> _gcSignOut(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await GCBackend.signOut();
+  } on GCException catch (error) {
+    // The saved session is cleared before the server is contacted, so an error
+    // only matters if we are somehow still signed in.
+    if (GCBackend.currentUser != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+}
+
+class _GateMessagePage extends StatelessWidget {
+  final IconData? icon;
+  final String title;
+  final String message;
+  final bool busy;
+  final List<Widget> actions;
+
+  const _GateMessagePage({
+    this.icon,
+    required this.title,
+    required this.message,
+    this.busy = false,
+    this.actions = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'GC',
+                  style: TextStyle(
+                    color: GCApp.lilac,
+                    fontSize: 44,
+                    fontWeight: FontWeight.w900,
+                    fontStyle: FontStyle.italic,
+                    letterSpacing: -2,
+                  ),
                 ),
-                title: const Text('Demo account'),
-                subtitle: const Text('demo.user@example.com'),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: GCApp.lilac),
-                onTap: () => Navigator.pop(sheetContext, 'demo.user@example.com'),
-              ),
-              const Divider(color: Colors.white12, height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(sheetContext),
-                  child: const Text('Cancel'),
+                const SizedBox(height: 28),
+                if (busy)
+                  const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.6,
+                      color: GCApp.lilac,
+                    ),
+                  )
+                else if (icon != null)
+                  Icon(icon, color: GCApp.lilac, size: 40),
+                const SizedBox(height: 18),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
                 ),
-              ),
-            ],
+                if (message.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white60, height: 1.5),
+                  ),
+                ],
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 26),
+                  ...actions,
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
-
-    if (!mounted || email == null) return;
-    setState(() {
-      selectedEmail = email;
-      step = 1;
-    });
   }
+}
 
-  void continueToSetup() {
-    final password = passwordController.text;
-    if (password.length < 8) {
-      _showMessage('Use at least 8 characters for your GC password.');
-      return;
-    }
-    if (password != confirmPasswordController.text) {
-      _showMessage('The passwords do not match.');
-      return;
-    }
+// ----------------------------------------------------- shared auth widgets ----
 
-    // This is only a UI prototype. Never persist or transmit this password.
-    passwordController.clear();
-    confirmPasswordController.clear();
-    FocusScope.of(context).unfocus();
-    setState(() => step = 2);
-  }
+/// The glow, GC wordmark and progress bar that frame every sign-in screen.
+class _AuthScaffold extends StatelessWidget {
+  final int step; // 0..2, how much of the progress bar is lit
+  final VoidCallback? onBack;
+  final Key bodyKey;
+  final Widget child;
 
-  void finishSetup() {
-    final name = nameController.text.trim();
-    final username = usernameController.text.trim().replaceAll(RegExp(r'^@+'), '').replaceAll(RegExp(r'\s+'), '');
-
-    if (name.isEmpty || username.isEmpty) {
-      _showMessage('Add a display name and username to continue.');
-      return;
-    }
-    if (username.length < 3) {
-      _showMessage('Your username must contain at least 3 characters.');
-      return;
-    }
-
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 420),
-        pageBuilder: (_, animation, secondaryAnimation) => HomePage(
-          displayName: name,
-          username: username,
-        ),
-        transitionsBuilder: (_, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.025),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void goBack() {
-    if (step == 0) return;
-    FocusScope.of(context).unfocus();
-    setState(() => step -= 1);
-  }
+  const _AuthScaffold({
+    required this.step,
+    required this.bodyKey,
+    required this.child,
+    this.onBack,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -245,9 +381,9 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
                   child: Row(
                     children: [
-                      if (step > 0)
+                      if (onBack != null)
                         IconButton(
-                          onPressed: goBack,
+                          onPressed: onBack,
                           icon: const Icon(Icons.arrow_back_rounded),
                           color: Colors.white70,
                         )
@@ -303,7 +439,7 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
                         child: SlideTransition(position: slide, child: child),
                       );
                     },
-                    child: _buildStep(key: ValueKey<int>(step)),
+                    child: KeyedSubtree(key: bodyKey, child: child),
                   ),
                 ),
               ],
@@ -313,91 +449,533 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
       ),
     );
   }
+}
 
-  Widget _buildStep({required Key key}) {
-    switch (step) {
-      case 0:
-        return _buildGoogleStep(key);
-      case 1:
-        return _buildPasswordStep(key);
-      default:
-        return _buildProfileStep(key);
+Widget _gcField({
+  required TextEditingController controller,
+  required String label,
+  required String hint,
+  bool obscure = false,
+  bool enabled = true,
+  String? prefix,
+  TextInputType? keyboardType,
+  TextInputAction textInputAction = TextInputAction.next,
+  Iterable<String>? autofillHints,
+  ValueChanged<String>? onSubmitted,
+}) {
+  return TextField(
+    controller: controller,
+    enabled: enabled,
+    obscureText: obscure,
+    autocorrect: false,
+    enableSuggestions: !obscure,
+    keyboardType: keyboardType,
+    textInputAction: textInputAction,
+    autofillHints: autofillHints,
+    onSubmitted: onSubmitted,
+    style: const TextStyle(color: Colors.white, fontSize: 14),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: prefix,
+      filled: true,
+      fillColor: GCApp.surface,
+      labelStyle: const TextStyle(color: Colors.white60),
+      hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: GCApp.lilac, width: 1.2),
+      ),
+    ),
+  );
+}
+
+/// The purple primary button. While [busy] it shows a spinner and ignores taps,
+/// which is what stops a request being submitted twice.
+Widget _gcPrimaryButton({
+  required String label,
+  required VoidCallback onPressed,
+  bool busy = false,
+}) {
+  return SizedBox(
+    width: double.infinity,
+    height: 54,
+    child: FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: GCApp.primary,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: GCApp.primary.withValues(alpha: 0.6),
+        disabledForegroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: busy
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: Colors.white,
+              ),
+            )
+          : Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+    ),
+  );
+}
+
+const Color _gcErrorColor = Color(0xFFFF8A9A);
+
+/// Inline message box in the style of the existing info panels.
+class _GCBanner extends StatelessWidget {
+  final String text;
+  final bool isError;
+
+  const _GCBanner({required this.text, this.isError = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = isError ? _gcErrorColor : GCApp.primary;
+    return Semantics(
+      liveRegion: isError,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: accent.withValues(alpha: isError ? 0.4 : 0.22)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+              color: isError ? _gcErrorColor : GCApp.lilac,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: isError ? Colors.white : Colors.white60,
+                  fontSize: 12.5,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------------- sign in / up ----
+
+enum _AuthStep { welcome, credentials, verify }
+
+class AuthFlowPage extends StatefulWidget {
+  const AuthFlowPage({super.key});
+
+  @override
+  State<AuthFlowPage> createState() => _AuthFlowPageState();
+}
+
+class _AuthFlowPageState extends State<AuthFlowPage> {
+  _AuthStep step = _AuthStep.welcome;
+  bool creating = true; // true: create account, false: sign in
+  bool busy = false;
+  String? errorText;
+  GCErrorKind? errorKind;
+  String? noticeText;
+  String confirmationEmail = '';
+
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
+  final TextEditingController confirmPasswordController = TextEditingController();
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  void _clearMessages() {
+    errorText = null;
+    errorKind = null;
+    noticeText = null;
+  }
+
+  void _clearPasswords() {
+    passwordController.clear();
+    confirmPasswordController.clear();
+  }
+
+  void openCredentials({required bool create}) {
+    setState(() {
+      creating = create;
+      step = _AuthStep.credentials;
+      _clearMessages();
+    });
+  }
+
+  void toggleMode() {
+    if (busy) return;
+    _clearPasswords();
+    setState(() {
+      creating = !creating;
+      _clearMessages();
+    });
+  }
+
+  void continueToSignIn() {
+    _clearPasswords();
+    setState(() {
+      creating = false;
+      step = _AuthStep.credentials;
+      _clearMessages();
+    });
+  }
+
+  void goBack() {
+    if (busy || step == _AuthStep.welcome) return;
+    FocusScope.of(context).unfocus();
+    _clearPasswords();
+    setState(() {
+      step = step == _AuthStep.verify ? _AuthStep.credentials : _AuthStep.welcome;
+      _clearMessages();
+    });
+  }
+
+  Future<void> submit() async {
+    if (busy) return;
+
+    final email = GCValidators.normalizeEmail(emailController.text);
+    final password = passwordController.text;
+
+    final problem = GCValidators.email(email) ??
+        (creating
+            ? GCValidators.newPassword(password)
+            : GCValidators.existingPassword(password)) ??
+        (creating
+            ? GCValidators.confirmPassword(password, confirmPasswordController.text)
+            : null);
+    if (problem != null) {
+      setState(() {
+        _clearMessages();
+        errorText = problem;
+      });
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      busy = true;
+      _clearMessages();
+    });
+
+    try {
+      if (creating) {
+        final signedIn = await GCBackend.signUp(email: email, password: password);
+        if (!mounted) return;
+        if (!signedIn) {
+          // Email confirmation is enabled in Supabase: no session yet.
+          _clearPasswords();
+          setState(() {
+            confirmationEmail = email;
+            step = _AuthStep.verify;
+          });
+        }
+        // If signedIn is true, AuthGate reacts to the auth stream and moves on.
+      } else {
+        await GCBackend.signIn(email: email, password: password);
+      }
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = error.message;
+        errorKind = error.kind;
+      });
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  Widget _buildGoogleStep(Key key) {
+  Future<void> resendConfirmation(String rawEmail) async {
+    if (busy) return;
+    final email = GCValidators.normalizeEmail(rawEmail);
+    final problem = GCValidators.email(email);
+    if (problem != null) {
+      setState(() {
+        _clearMessages();
+        errorText = problem;
+      });
+      return;
+    }
+
+    setState(() {
+      busy = true;
+      _clearMessages();
+    });
+    try {
+      await GCBackend.resendConfirmation(email);
+      if (!mounted) return;
+      setState(() {
+        confirmationEmail = email;
+        step = _AuthStep.verify;
+        noticeText = 'We sent a new confirmation email to $email.';
+      });
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = error.message;
+        errorKind = error.kind;
+      });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _AuthScaffold(
+      step: step == _AuthStep.welcome ? 0 : 1,
+      onBack: step == _AuthStep.welcome ? null : goBack,
+      bodyKey: ValueKey<String>('${step.name}-$creating'),
+      child: switch (step) {
+        _AuthStep.welcome => _buildWelcome(),
+        _AuthStep.credentials => _buildCredentials(),
+        _AuthStep.verify => _buildVerify(),
+      },
+    );
+  }
+
+  Widget _buildWelcome() {
     return SingleChildScrollView(
-      key: key,
       padding: const EdgeInsets.fromLTRB(28, 34, 28, 30),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: MediaQuery.of(context).size.height * 0.60,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 26),
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(23),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFB783FF), Color(0xFF6030C5)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: GCApp.primary.withValues(alpha: 0.32),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.bubble_chart_rounded, color: Colors.white, size: 34),
+          ),
+          const SizedBox(height: 34),
+          const Text(
+            'Your people.\nYour place.',
+            style: TextStyle(
+              fontSize: 38,
+              height: 1.08,
+              letterSpacing: -1.4,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'A space for conversations, creativity and the moments in between.',
+            style: TextStyle(color: Colors.white60, fontSize: 15, height: 1.55),
+          ),
+          const SizedBox(height: 34),
+          _gcPrimaryButton(
+            label: 'Create account',
+            onPressed: () => openCredentials(create: true),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 54,
+            child: OutlinedButton(
+              onPressed: () => openCredentials(create: false),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: GCApp.lilac,
+                side: BorderSide(color: GCApp.lilac.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: const Text('Sign in', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Text('or', style: TextStyle(color: Colors.white38, fontSize: 12)),
+              ),
+              Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.1))),
+            ],
+          ),
+          const SizedBox(height: 22),
+          // Google OAuth is a separate feature and is NOT implemented yet, so
+          // this button is disabled instead of pretending to work.
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+              label: const Text(
+                'Continue with Google',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
+                disabledForegroundColor: Colors.white38,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Center(
+            child: Text(
+              'Google sign-in isn’t available yet. Use email and password.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white38, fontSize: 11),
+            ),
+          ),
+          const SizedBox(height: 28),
+          const Center(
+            child: Text(
+              'By continuing, you agree to use GC respectfully.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white30, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCredentials() {
+    final showSignInInstead = creating && errorKind == GCErrorKind.emailExists;
+    final showResend = !creating && errorKind == GCErrorKind.emailNotConfirmed;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(26, 32, 26, 30),
+      child: AutofillGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SizedBox(height: 18),
+            Icon(
+              creating ? Icons.lock_outline_rounded : Icons.login_rounded,
+              color: GCApp.lilac,
+              size: 42,
+            ),
             const SizedBox(height: 26),
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(23),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFB783FF), Color(0xFF6030C5)],
-                ),
-                boxShadow: [
-                  BoxShadow(color: GCApp.primary.withValues(alpha: 0.32), blurRadius: 28, offset: const Offset(0, 10)),
-                ],
-              ),
-              child: const Icon(Icons.bubble_chart_rounded, color: Colors.white, size: 34),
-            ),
-            const SizedBox(height: 34),
-            const Text(
-              'Your people.\nYour place.',
-              style: TextStyle(
-                fontSize: 38,
-                height: 1.08,
-                letterSpacing: -1.4,
+            Text(
+              creating ? 'Create your\nGC account' : 'Welcome\nback',
+              style: const TextStyle(
+                fontSize: 34,
+                height: 1.1,
                 fontWeight: FontWeight.w800,
-                color: Colors.white,
+                letterSpacing: -1,
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'A space for conversations, creativity and the moments in between.',
-              style: TextStyle(color: Colors.white60, fontSize: 15, height: 1.55),
+            const SizedBox(height: 12),
+            Text(
+              creating
+                  ? 'Use your email and a password that is only for GC.'
+                  : 'Sign in with the email and password you use for GC.',
+              style: const TextStyle(color: Colors.white60, height: 1.5),
             ),
-            const SizedBox(height: 34),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: FilledButton.icon(
-                onPressed: chooseGoogleAccount,
-                icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-                label: const Text('Continue with Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF171421),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+            const SizedBox(height: 26),
+            _gcField(
+              controller: emailController,
+              label: 'Email',
+              hint: 'you@example.com',
+              enabled: !busy,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+            ),
+            const SizedBox(height: 16),
+            _gcField(
+              controller: passwordController,
+              label: creating ? 'Create password' : 'Password',
+              hint: creating ? 'At least 8 characters' : 'Your GC password',
+              obscure: true,
+              enabled: !busy,
+              textInputAction: creating ? TextInputAction.next : TextInputAction.done,
+              autofillHints: [
+                creating ? AutofillHints.newPassword : AutofillHints.password,
+              ],
+              onSubmitted: creating ? null : (_) => submit(),
+            ),
+            if (creating) ...[
+              const SizedBox(height: 16),
+              _gcField(
+                controller: confirmPasswordController,
+                label: 'Confirm password',
+                hint: 'Enter it again',
+                obscure: true,
+                enabled: !busy,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.newPassword],
+                onSubmitted: (_) => submit(),
+              ),
+            ],
+            const SizedBox(height: 18),
+            if (errorText != null) ...[
+              _GCBanner(text: errorText!, isError: true),
+              const SizedBox(height: 6),
+            ],
+            if (showSignInInstead)
+              TextButton(
+                onPressed: busy ? null : toggleMode,
+                child: const Text('Sign in instead'),
+              ),
+            if (showResend)
+              TextButton(
+                onPressed: busy ? null : () => resendConfirmation(emailController.text),
+                child: const Text('Resend confirmation email'),
+              ),
+            const SizedBox(height: 6),
+            const _GCBanner(
+              text: 'Your password is sent securely to Supabase Auth over HTTPS. '
+                  'GC never stores it on your device.',
+            ),
+            const SizedBox(height: 28),
+            _gcPrimaryButton(
+              label: creating ? 'Create account' : 'Sign in',
+              onPressed: submit,
+              busy: busy,
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: TextButton(
+                onPressed: busy ? null : toggleMode,
+                child: Text(
+                  creating ? 'Already have an account? Sign in' : 'New to GC? Create an account',
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Center(
-              child: Text(
-                'Google sign-in preview · No account is connected yet',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white38, fontSize: 11),
-              ),
-            ),
-            const SizedBox(height: 32),
-            const Center(
-              child: Text(
-                'By continuing, you agree to use GC respectfully.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white30, fontSize: 11),
               ),
             ),
           ],
@@ -406,191 +984,255 @@ class _AuthFlowPageState extends State<AuthFlowPage> {
     );
   }
 
-  Widget _buildPasswordStep(Key key) {
+  Widget _buildVerify() {
     return SingleChildScrollView(
-      key: key,
       padding: const EdgeInsets.fromLTRB(26, 32, 26, 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 18),
-          const Icon(Icons.lock_outline_rounded, color: GCApp.lilac, size: 42),
+          const Icon(Icons.mark_email_unread_outlined, color: GCApp.lilac, size: 42),
           const SizedBox(height: 26),
           const Text(
-            'Create your\nGC password',
-            style: TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -1),
+            'Check your\ninbox',
+            style: TextStyle(
+              fontSize: 34,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1,
+            ),
           ),
           const SizedBox(height: 12),
           Text(
-            selectedEmail,
-            style: const TextStyle(color: GCApp.lilac, fontSize: 13, fontWeight: FontWeight.w600),
+            confirmationEmail,
+            style: const TextStyle(
+              color: GCApp.lilac,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'This is a separate GC password, not your Google password.',
+            'We sent a confirmation link to this address. Open it, then come '
+            'back here and sign in. It can take a minute to arrive, and it may '
+            'land in your spam folder.',
             style: TextStyle(color: Colors.white60, height: 1.5),
           ),
-          const SizedBox(height: 26),
-          _authField(
-            controller: passwordController,
-            label: 'Create password',
-            hint: 'At least 8 characters',
-            obscure: true,
-          ),
-          const SizedBox(height: 16),
-          _authField(
-            controller: confirmPasswordController,
-            label: 'Confirm password',
-            hint: 'Enter it again',
-            obscure: true,
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: GCApp.primary.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: GCApp.primary.withValues(alpha: 0.22)),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline_rounded, color: GCApp.lilac, size: 18),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Prototype only: this screen does not save or send your password. Secure account creation will be added with the backend.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.45),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          _authContinueButton('Continue', continueToSetup),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfileStep(Key key) {
-    return SingleChildScrollView(
-      key: key,
-      padding: const EdgeInsets.fromLTRB(26, 32, 26, 30),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 18),
-          const Icon(Icons.person_add_alt_1_rounded, color: GCApp.lilac, size: 42),
-          const SizedBox(height: 26),
-          const Text(
-            'Make GC\nfeel like you.',
-            style: TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -1),
+          const SizedBox(height: 22),
+          if (noticeText != null) ...[
+            _GCBanner(text: noticeText!),
+            const SizedBox(height: 10),
+          ],
+          if (errorText != null) ...[
+            _GCBanner(text: errorText!, isError: true),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 8),
+          _gcPrimaryButton(
+            label: 'I’ve confirmed — sign in',
+            onPressed: continueToSignIn,
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Set up the basics. You can edit your profile later.',
-            style: TextStyle(color: Colors.white60, height: 1.5),
-          ),
-          const SizedBox(height: 28),
-          _authField(controller: nameController, label: 'Display name', hint: 'How people will see you'),
-          const SizedBox(height: 16),
-          _authField(controller: usernameController, label: 'Username', hint: 'Choose a unique username', prefix: '@'),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: GCApp.surface,
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.alternate_email_rounded, color: GCApp.lilac),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Your username helps friends find you on GC.',
-                    style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          _authContinueButton('Create my GC profile', finishSetup),
-          const SizedBox(height: 12),
-          const Center(
-            child: Text(
-              'You can add a photo and bio later.',
-              style: TextStyle(color: Colors.white38, fontSize: 11),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton(
+              onPressed: busy ? null : () => resendConfirmation(confirmationEmail),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: GCApp.lilac,
+                side: BorderSide(color: GCApp.lilac.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    )
+                  : const Text('Resend confirmation email'),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _authField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    bool obscure = false,
-    String? prefix,
-  }) {
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      autocorrect: false,
-      enableSuggestions: !obscure,
-      textInputAction: TextInputAction.next,
-      style: const TextStyle(color: Colors.white, fontSize: 14),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixText: prefix,
-        filled: true,
-        fillColor: GCApp.surface,
-        labelStyle: const TextStyle(color: Colors.white60),
-        hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: GCApp.lilac, width: 1.2),
-        ),
-      ),
-    );
+// ------------------------------------------------------------ first profile ----
+
+/// Shown once after the first sign-in, when the account has no profile yet.
+class ProfileSetupPage extends StatefulWidget {
+  final String userId;
+  final String email;
+  final ValueChanged<GCProfile> onCreated;
+
+  const ProfileSetupPage({
+    super.key,
+    required this.userId,
+    required this.email,
+    required this.onCreated,
+  });
+
+  @override
+  State<ProfileSetupPage> createState() => _ProfileSetupPageState();
+}
+
+class _ProfileSetupPageState extends State<ProfileSetupPage> {
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController usernameController = TextEditingController();
+  bool busy = false;
+  String? errorText;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    usernameController.dispose();
+    super.dispose();
   }
 
-  Widget _authContinueButton(String label, VoidCallback onPressed) {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: GCApp.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Future<void> submit() async {
+    if (busy) return;
+
+    final name = nameController.text.trim();
+    final username = GCValidators.normalizeUsername(usernameController.text);
+    final problem = GCValidators.fullName(name) ?? GCValidators.username(username);
+    if (problem != null) {
+      setState(() => errorText = problem);
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      busy = true;
+      errorText = null;
+    });
+
+    try {
+      final profile = await GCBackend.createProfile(
+        userId: widget.userId,
+        username: username,
+        fullName: name,
+      );
+      if (!mounted) return;
+      widget.onCreated(profile);
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() => errorText = error.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _AuthScaffold(
+      step: 2,
+      bodyKey: const ValueKey<String>('profile-setup'),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(26, 32, 26, 30),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 18),
+            const Icon(Icons.person_add_alt_1_rounded, color: GCApp.lilac, size: 42),
+            const SizedBox(height: 26),
+            const Text(
+              'Make GC\nfeel like you.',
+              style: TextStyle(
+                fontSize: 34,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Set up the basics. You can edit your profile later.',
+              style: TextStyle(color: Colors.white60, height: 1.5),
+            ),
+            const SizedBox(height: 28),
+            _gcField(
+              controller: nameController,
+              label: 'Display name',
+              hint: 'How people will see you',
+              enabled: !busy,
+            ),
+            const SizedBox(height: 16),
+            _gcField(
+              controller: usernameController,
+              label: 'Username',
+              hint: 'Choose a unique username',
+              prefix: '@',
+              enabled: !busy,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => submit(),
+            ),
+            const SizedBox(height: 18),
+            if (errorText != null) ...[
+              _GCBanner(text: errorText!, isError: true),
+              const SizedBox(height: 12),
+            ],
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: GCApp.surface,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.alternate_email_rounded, color: GCApp.lilac),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Your username helps friends find you on GC. Use 3–24 '
+                      'letters, numbers, dots or underscores.',
+                      style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+            _gcPrimaryButton(
+              label: 'Create my GC profile',
+              onPressed: submit,
+              busy: busy,
+            ),
+            const SizedBox(height: 12),
+            const Center(
+              child: Text(
+                'You can add a bio later from Edit profile.',
+                style: TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: busy ? null : () => _gcSignOut(context),
+                child: Text(
+                  widget.email.isEmpty ? 'Log out' : 'Signed in as ${widget.email} · Log out',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ],
         ),
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
       ),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
-  final String displayName;
-  final String username;
+  final GCProfile profile;
+  final String email;
+  final ValueChanged<GCProfile> onProfileChanged;
 
   const HomePage({
     super.key,
-    this.displayName = 'Swarit Dongre',
-    this.username = 'swarit',
+    required this.profile,
+    required this.email,
+    required this.onProfileChanged,
   });
 
   @override
@@ -638,10 +1280,14 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       ChatsPage(chats: chats, onChatTap: openChat),
-      HomeFeedPage(onOpenFriends: openFriends),
+      HomeFeedPage(firstName: widget.profile.firstName, onOpenFriends: openFriends),
       const DropPage(),
       const ContentPage(),
-      ProfilePage(initialDisplayName: widget.displayName, initialUsername: widget.username),
+      ProfilePage(
+        profile: widget.profile,
+        email: widget.email,
+        onProfileChanged: widget.onProfileChanged,
+      ),
     ];
 
     return Scaffold(
@@ -684,8 +1330,9 @@ class _SimpleAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 class HomeFeedPage extends StatefulWidget {
+  final String firstName;
   final VoidCallback onOpenFriends;
-  const HomeFeedPage({super.key, required this.onOpenFriends});
+  const HomeFeedPage({super.key, required this.firstName, required this.onOpenFriends});
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
@@ -799,7 +1446,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
         ]),
         const SizedBox(height: 12),
         Container(
-          height: 178,
+          constraints: const BoxConstraints(minHeight: 194),
           width: double.infinity,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -818,28 +1465,38 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               child: Icon(Icons.nightlight_round, size: 76, color: GCApp.lilac.withValues(alpha: .12)),
             ),
             Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Good morning,', style: TextStyle(color: Colors.white70, fontSize: 15)),
-                const Text('Swarit ✦', style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
+                Text('${widget.firstName} ✦', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
                 const Text('Better days. Same chaos.', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                const Spacer(),
-                Row(children: [
-                  const Icon(Icons.emoji_events, color: Color(0xFFFFD18A), size: 22),
-                  const SizedBox(width: 8),
-                  const Text('GC Rank  #184', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const Spacer(),
-                  Container(width: 1, height: 34, color: Colors.white24),
-                  const SizedBox(width: 12),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Season 07', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      Text('#21', style: TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Ends in 2d', style: TextStyle(color: Colors.white54, fontSize: 10)),
-                    ],
-                  ),
-                ]),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.emoji_events, color: Color(0xFFFFD18A), size: 22),
+                        const SizedBox(width: 8),
+                        const Text('GC Rank  #184', style: TextStyle(fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                    Container(width: 1, height: 34, color: Colors.white24),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Season 07', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        Text('#21', style: TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold, fontSize: 18)),
+                        Text('Ends in 2d', style: TextStyle(color: Colors.white54, fontSize: 10)),
+                      ],
+                    ),
+                  ],
+                ),
               ],
             ),
           ]),
@@ -907,13 +1564,25 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          const Icon(Icons.timer_outlined, color: Color(0xFFFFD69A)),
-          const SizedBox(width: 8),
-          const Text('DAILY DROP', style: TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold, letterSpacing: 1)),
-          const Spacer(),
-          const Text('14h 23m left', style: TextStyle(color: Colors.white54, fontSize: 11)),
-        ]),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.timer_outlined, color: Color(0xFFFFD69A)),
+                const SizedBox(width: 8),
+                const Text('DAILY DROP', style: TextStyle(
+                  color: GCApp.lilac, fontWeight: FontWeight.bold, letterSpacing: 1,
+                )),
+              ],
+            ),
+            const Text('14h 23m left', style: TextStyle(color: Colors.white54, fontSize: 11)),
+          ],
+        ),
         const SizedBox(height: 20),
         const Text('Find the hidden pattern', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, fontStyle: FontStyle.italic)),
         const SizedBox(height: 6),
@@ -2335,13 +3004,15 @@ class _FriendsPageState extends State<FriendsPage> {
 
 
 class ProfilePage extends StatefulWidget {
-  final String initialDisplayName;
-  final String initialUsername;
+  final GCProfile profile;
+  final String email;
+  final ValueChanged<GCProfile> onProfileChanged;
 
   const ProfilePage({
     super.key,
-    this.initialDisplayName = 'Swarit Dongre',
-    this.initialUsername = 'swarit',
+    required this.profile,
+    required this.email,
+    required this.onProfileChanged,
   });
 
   @override
@@ -2349,55 +3020,75 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  late String displayName = widget.initialDisplayName;
-  late String username = '@${widget.initialUsername.replaceFirst('@', '')}';
-  String bio = 'Building things, exploring ideas, and creating with GC.';
+  bool signingOut = false;
 
   Future<void> editProfile() async {
-    final result = await showDialog<_ProfileDraft>(
+    final updated = await showDialog<GCProfile>(
       context: context,
-      builder: (_) => _EditProfileDialog(
-        displayName: displayName,
-        username: username.replaceFirst('@', ''),
-        bio: bio,
-      ),
+      barrierDismissible: false,
+      builder: (_) => _EditProfileDialog(profile: widget.profile),
     );
 
-    if (!mounted || result == null) return;
-    final newName = result.name.trim();
-    final newUsername = result.username.trim().replaceAll(RegExp(r'\s+'), '');
-    final newBio = result.bio.trim();
-    if (newName.isEmpty || newUsername.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Name and username cannot be empty.')),
-      );
-      return;
-    }
-    setState(() {
-      displayName = newName;
-      username = '@$newUsername';
-      bio = newBio;
-    });
+    if (!mounted || updated == null) return;
+    widget.onProfileChanged(updated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Profile saved.')),
+    );
+  }
+
+  Widget _accountRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+          const SizedBox(height: 2),
+          SelectableText(value, style: const TextStyle(color: Colors.white)),
+        ],
+      ),
+    );
+  }
+
+  String _formatDate(DateTime date) {
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
   }
 
   void showAccountInfo() {
+    final profile = widget.profile;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: GCApp.surface,
         title: const Text('Account information'),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Account type: Personal'),
-            SizedBox(height: 10),
-            Text('Status: Local prototype'),
-            SizedBox(height: 10),
-            Text('Authentication: Not connected'),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _accountRow('Email', widget.email.isEmpty ? 'Not available' : widget.email),
+              _accountRow('User ID', profile.id),
+              _accountRow('Username', profile.handle),
+              _accountRow('Account type', 'Personal'),
+              _accountRow('Sign-in method', 'Email and password'),
+              if (profile.createdAt != null)
+                _accountRow('Profile created', _formatDate(profile.createdAt!)),
+            ],
+          ),
         ),
         actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: profile.id));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('User ID copied.')),
+              );
+            },
+            child: const Text('Copy user ID'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Close'),
@@ -2428,13 +3119,15 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> confirmLogOut() async {
+    if (signingOut) return;
+
     final shouldLogOut = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: GCApp.surface,
         title: const Text('Log out?'),
         content: const Text(
-          'Authentication is not connected yet, so this is only a preview.',
+          'You’ll need to sign in again to use GC on this device.',
           style: TextStyle(color: Colors.white70),
         ),
         actions: [
@@ -2444,19 +3137,17 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Okay'),
+            child: const Text('Log out'),
           ),
         ],
       ),
     );
 
-    if (shouldLogOut == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Log out will be enabled when authentication is added.'),
-        ),
-      );
-    }
+    if (shouldLogOut != true || !mounted) return;
+    setState(() => signingOut = true);
+    // AuthGate moves to the sign-in screen when Supabase reports the sign-out.
+    await _gcSignOut(context);
+    if (mounted) setState(() => signingOut = false);
   }
 
   Widget profileOption({
@@ -2502,6 +3193,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
+
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
@@ -2538,13 +3231,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     radius: 42,
                     backgroundColor: GCApp.primary.withValues(alpha: 0.25),
                     child: Text(
-                      displayName
-                          .trim()
-                          .split(RegExp(r'\s+'))
-                          .where((part) => part.isNotEmpty)
-                          .take(2)
-                          .map((part) => part[0].toUpperCase())
-                          .join(),
+                      profile.initials,
                       style: const TextStyle(
                         color: GCApp.lilac,
                         fontSize: 25,
@@ -2555,7 +3242,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 const SizedBox(height: 15),
                 Text(
-                  displayName,
+                  profile.fullName,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -2567,7 +3254,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  username,
+                  profile.handle,
                   style: const TextStyle(
                     color: GCApp.lilac,
                     fontSize: 14,
@@ -2575,10 +3262,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 const SizedBox(height: 13),
                 Text(
-                  bio,
+                  profile.bio.isEmpty
+                      ? 'No bio yet. Tap Edit profile to add one.'
+                      : profile.bio,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white70,
+                  style: TextStyle(
+                    color: profile.bio.isEmpty ? Colors.white38 : Colors.white70,
                     height: 1.45,
                     fontSize: 14,
                   ),
@@ -2630,7 +3319,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 profileOption(
                   icon: Icons.person_outline,
                   title: 'Account information',
-                  subtitle: 'View your account status',
+                  subtitle: 'View your email and account ID',
                   onTap: showAccountInfo,
                 ),
                 Divider(
@@ -2660,7 +3349,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
-            onPressed: confirmLogOut,
+            onPressed: signingOut ? null : confirmLogOut,
             icon: const Icon(Icons.logout, size: 18),
             label: const Text('Log out'),
             style: OutlinedButton.styleFrom(
@@ -2691,18 +3380,12 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-class _ProfileDraft {
-  final String name;
-  final String username;
-  final String bio;
-  const _ProfileDraft(this.name, this.username, this.bio);
-}
-
+/// Saves to Supabase itself, so it can stay open and show the error when a save
+/// fails (for example "That username is already taken").
 class _EditProfileDialog extends StatefulWidget {
-  final String displayName;
-  final String username;
-  final String bio;
-  const _EditProfileDialog({required this.displayName, required this.username, required this.bio});
+  final GCProfile profile;
+  const _EditProfileDialog({required this.profile});
+
   @override
   State<_EditProfileDialog> createState() => _EditProfileDialogState();
 }
@@ -2711,13 +3394,15 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController nameController;
   late final TextEditingController usernameController;
   late final TextEditingController bioController;
+  bool busy = false;
+  String? errorText;
 
   @override
   void initState() {
     super.initState();
-    nameController = TextEditingController(text: widget.displayName);
-    usernameController = TextEditingController(text: widget.username);
-    bioController = TextEditingController(text: widget.bio);
+    nameController = TextEditingController(text: widget.profile.fullName);
+    usernameController = TextEditingController(text: widget.profile.username);
+    bioController = TextEditingController(text: widget.profile.bio);
   }
 
   @override
@@ -2728,22 +3413,123 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     super.dispose();
   }
 
+  Future<void> save() async {
+    if (busy) return;
+
+    final name = nameController.text.trim();
+    final username = GCValidators.normalizeUsername(usernameController.text);
+    final bio = bioController.text.trim();
+
+    final problem = GCValidators.fullName(name) ??
+        GCValidators.username(username) ??
+        GCValidators.bio(bio);
+    if (problem != null) {
+      setState(() => errorText = problem);
+      return;
+    }
+
+    final current = widget.profile;
+    if (name == current.fullName && username == current.username && bio == current.bio) {
+      Navigator.pop(context); // nothing changed
+      return;
+    }
+
+    setState(() {
+      busy = true;
+      errorText = null;
+    });
+
+    try {
+      final updated = await GCBackend.updateProfile(
+        userId: current.id,
+        username: username,
+        fullName: name,
+        bio: bio,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, updated);
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        errorText = error.message;
+      });
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: GCApp.surface,
-    title: const Text('Edit profile'),
-    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextField(controller: nameController, maxLength: 40, decoration: const InputDecoration(labelText: 'Display name', counterText: '')),
-      const SizedBox(height: 12),
-      TextField(controller: usernameController, maxLength: 24, decoration: const InputDecoration(labelText: 'Username', prefixText: '@', counterText: '')),
-      const SizedBox(height: 12),
-      TextField(controller: bioController, maxLength: 120, maxLines: 3, decoration: const InputDecoration(labelText: 'Bio', alignLabelWithHint: true)),
-    ])),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton(onPressed: () => Navigator.pop(context, _ProfileDraft(nameController.text, usernameController.text, bioController.text)), child: const Text('Save')),
-    ],
-  );
+  Widget build(BuildContext context) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          backgroundColor: GCApp.surface,
+          title: const Text('Edit profile'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxNameLength,
+                  decoration: const InputDecoration(labelText: 'Display name', counterText: ''),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: usernameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxUsernameLength,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Username',
+                    prefixText: '@',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bioController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxBioLength,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Bio',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        errorText!,
+                        style: const TextStyle(color: _gcErrorColor, fontSize: 12.5, height: 1.4),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: busy ? null : save,
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      );
 }
 
 class PlaceholderPage extends StatelessWidget {
