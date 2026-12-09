@@ -1337,6 +1337,8 @@ class HomeFeedPage extends StatefulWidget {
 }
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
+  final Map<int, List<Map<String, String>>> postComments = {};
+  final List<Map<String, String>> stories = const [];
   final Set<int> likedPosts = {};
   final Set<int> savedPosts = {};
   Future<void> openComments(int id, String postName) async {
