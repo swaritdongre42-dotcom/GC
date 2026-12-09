@@ -253,6 +253,62 @@ class GCBackend {
     });
   }
 
+  /// Searches public profiles by username or display name.
+  /// Search is available only to signed-in users through the authenticated
+  /// client; the database RLS policy exposes profile fields, never auth emails.
+  static Future<List<GCProfile>> searchProfiles(
+    String rawQuery, {
+    String? excludeUserId,
+  }) {
+    final query = rawQuery.trim().replaceAll(
+      RegExp(r'[%_,()\\]'),
+      ' ',
+    ).trim();
+    if (query.length < 2) return Future.value(const <GCProfile>[]);
+
+    return _guard(() async {
+      var usernameQuery = _client
+          .from('profiles')
+          .select(_profileColumns)
+          .ilike('username', '%$query%');
+      var nameQuery = _client
+          .from('profiles')
+          .select(_profileColumns)
+          .ilike('full_name', '%$query%');
+
+      if (excludeUserId != null && excludeUserId.isNotEmpty) {
+        usernameQuery = usernameQuery.neq('id', excludeUserId);
+        nameQuery = nameQuery.neq('id', excludeUserId);
+      }
+
+      final usernameRows = await usernameQuery.order('username').limit(25);
+      final nameRows = await nameQuery.order('username').limit(25);
+
+      final profilesById = <String, GCProfile>{};
+      for (final row in [...usernameRows, ...nameRows]) {
+        final profile = GCProfile.fromMap(row);
+        profilesById[profile.id] = profile;
+      }
+
+      final results = profilesById.values.toList()
+        ..sort((a, b) => a.username.compareTo(b.username));
+      return results.take(25).toList(growable: false);
+    });
+  }
+
+  /// Fetches one public profile by its unique, lower-case username.
+  static Future<GCProfile?> fetchPublicProfile(String rawUsername) {
+    final username = GCValidators.normalizeUsername(rawUsername);
+    return _guard(() async {
+      final row = await _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('username', username)
+          .maybeSingle();
+      return row == null ? null : GCProfile.fromMap(row);
+    });
+  }
+
   // -------------------------------------------------------------- errors ----
 
   static Future<T> _guard<T>(Future<T> Function() action) async {

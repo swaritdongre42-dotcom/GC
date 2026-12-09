@@ -1242,28 +1242,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 1;
 
-  final List<Map<String, dynamic>> chats = [
-    {
-      'name': 'Alex Morgan', 'message': 'Hey! How are you?', 'time': '10:42', 'initials': 'AM',
-      'messages': [
-        {'text': 'Hey! How are you?', 'sent': false},
-        {'text': 'I am doing great. How about you?', 'sent': true},
-        {'text': 'Pretty good! What are you working on?', 'sent': false},
-      ],
-    },
-    {
-      'name': 'Design Team', 'message': 'The new design looks great!', 'time': '09:30', 'initials': 'DT',
-      'messages': [{'text': 'The new design looks great!', 'sent': false}],
-    },
-    {
-      'name': 'Sam Wilson', 'message': 'See you tomorrow.', 'time': 'Yesterday', 'initials': 'SW',
-      'messages': [{'text': 'See you tomorrow.', 'sent': false}],
-    },
-    {
-      'name': 'Project GC', 'message': 'Welcome to the group!', 'time': 'Yesterday', 'initials': 'GC',
-      'messages': [{'text': 'Welcome to the group!', 'sent': false}],
-    },
-  ];
+  final List<Map<String, dynamic>> chats = const [];
 
   void openChat(Map<String, dynamic> chat) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => ConversationPage(chat: chat)))
@@ -1276,11 +1255,24 @@ class _HomePageState extends State<HomePage> {
     )));
   }
 
+  void openUserSearch() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UserSearchPage(currentUserId: widget.profile.id),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
       ChatsPage(chats: chats, onChatTap: openChat),
-      HomeFeedPage(firstName: widget.profile.firstName, onOpenFriends: openFriends),
+      HomeFeedPage(
+        firstName: widget.profile.firstName,
+        onOpenFriends: openFriends,
+        onOpenUserSearch: openUserSearch,
+      ),
       const DropPage(),
       const ContentPage(),
       ProfilePage(
@@ -1332,36 +1324,23 @@ class _SimpleAppBar extends StatelessWidget implements PreferredSizeWidget {
 class HomeFeedPage extends StatefulWidget {
   final String firstName;
   final VoidCallback onOpenFriends;
-  const HomeFeedPage({super.key, required this.firstName, required this.onOpenFriends});
+  final VoidCallback onOpenUserSearch;
+  const HomeFeedPage({
+    super.key,
+    required this.firstName,
+    required this.onOpenFriends,
+    required this.onOpenUserSearch,
+  });
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
 }
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
+  final Map<int, List<Map<String, String>>> postComments = {};
+  final List<Map<String, String>> stories = const [];
   final Set<int> likedPosts = {};
   final Set<int> savedPosts = {};
-  final Map<int, List<Map<String, String>>> postComments = {
-    0: [
-      {'name': 'Aarav', 'handle': '@aarav.exe', 'text': 'This edit is beautiful 💜'},
-      {'name': 'Tanya', 'handle': '@tanya.jpg', 'text': 'The song choice is perfect!'},
-      {'name': 'You', 'handle': '@you', 'text': 'The colours came together so well.'},
-    ],
-    1: [
-      {'name': 'Riya', 'handle': '@riya._', 'text': 'Season 07 is so good 😭'},
-      {'name': 'Kunal', 'handle': '@kunal', 'text': 'That last drop was unreal.'},
-    ],
-  };
-
-  final List<Map<String, String>> stories = const [
-    {'name': 'You', 'kind': 'add'},
-    {'name': 'Aarav', 'kind': 'person'},
-    {'name': 'Riya', 'kind': 'person'},
-    {'name': 'Dev', 'kind': 'person'},
-    {'name': 'Tanya', 'kind': 'sky'},
-    {'name': 'Kunal', 'kind': 'forest'},
-  ];
-
   Future<void> openComments(int id, String postName) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -1392,23 +1371,33 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _homeHeader(context)),
-          SliverToBoxAdapter(child: _stories()),
-          SliverToBoxAdapter(child: _dailyDrop(context)),
-          SliverToBoxAdapter(
-            child: _postCard(
-              0, 'Riya', '@riya._',
-              'Just finished my favourite song edit after so long...\nhow’s it? 💜',
-              'Night Changes', true, 842, 64,
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(30),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.dynamic_feed_outlined,
+                        size: 52, color: GCApp.lilac.withValues(alpha: .8)),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Your feed is getting ready',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Real posts and stories will appear here when publishing is connected.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white54, height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: _postCard(
-              1, 'Dev', '@devlmao',
-              'this season is actually insane 😭\nthe themes, the drops, the vibes... everything is just different this time.',
-              'SEASON 07 · THE ECHOES', false, 1204, 89,
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
     );
@@ -1434,14 +1423,14 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
             )),
           ),
           IconButton(
-            onPressed: widget.onOpenFriends,
-            icon: const Icon(Icons.people_outline, color: GCApp.lilac),
+            tooltip: 'Search users',
+            onPressed: widget.onOpenUserSearch,
+            icon: const Icon(Icons.search_rounded, color: GCApp.lilac),
           ),
           IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Notifications will be connected later.')),
-            ),
-            icon: const Icon(Icons.notifications_none, color: Colors.white),
+            tooltip: 'Friends',
+            onPressed: widget.onOpenFriends,
+            icon: const Icon(Icons.people_outline, color: Colors.white),
           ),
         ]),
         const SizedBox(height: 12),
@@ -1472,30 +1461,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 Text('${widget.firstName} ✦', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
                 const Text('Better days. Same chaos.', style: TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.emoji_events, color: Color(0xFFFFD18A), size: 22),
-                        const SizedBox(width: 8),
-                        const Text('GC Rank  #184', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                    Container(width: 1, height: 34, color: Colors.white24),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Season 07', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                        Text('#21', style: TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold, fontSize: 18)),
-                        Text('Ends in 2d', style: TextStyle(color: Colors.white54, fontSize: 10)),
-                      ],
-                    ),
-                  ],
+                const Text(
+                  'Your space on GC starts here.',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
             ),
@@ -1983,265 +1951,34 @@ class DropPage extends StatelessWidget {
   }
 }
 
-class ContentPage extends StatefulWidget {
+class ContentPage extends StatelessWidget {
   const ContentPage({super.key});
 
   @override
-  State<ContentPage> createState() => _ContentPageState();
-}
-
-class _ContentPageState extends State<ContentPage> {
-  final TextEditingController searchController = TextEditingController();
-  String selectedCategory = 'For you';
-
-  static const List<String> categories = [
-    'For you',
-    'Trending',
-    'Music',
-    'Visual edits',
-    'Community',
-  ];
-
-  static const List<Map<String, dynamic>> contentItems = [
-    {
-      'title': 'Visual edits',
-      'subtitle': 'Creative videos and edits',
-      'category': 'Visual edits',
-      'icon': Icons.movie_creation_outlined,
-      'colors': [Color(0xFF553B7B), Color(0xFF21182F)],
-      'tag': 'CREATIVITY',
-    },
-    {
-      'title': 'Music',
-      'subtitle': 'Sounds shared by the community',
-      'category': 'Music',
-      'icon': Icons.music_note_rounded,
-      'colors': [Color(0xFF74436F), Color(0xFF25182F)],
-      'tag': 'LISTEN',
-    },
-    {
-      'title': 'Community',
-      'subtitle': 'People, discussions and moments',
-      'category': 'Community',
-      'icon': Icons.people_alt_outlined,
-      'colors': [Color(0xFF344A70), Color(0xFF171D32)],
-      'tag': 'CONNECT',
-    },
-    {
-      'title': 'Discover',
-      'subtitle': 'Find something unexpected',
-      'category': 'Trending',
-      'icon': Icons.auto_awesome,
-      'colors': [Color(0xFF634C91), Color(0xFF1D1830)],
-      'tag': 'EXPLORE',
-    },
-  ];
-
-  @override
-  void dispose() {
-    searchController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final query = searchController.text.trim().toLowerCase();
-    final filteredItems = contentItems.where((item) {
-      final matchesSearch = (item['title'] as String).toLowerCase().contains(query) ||
-          (item['subtitle'] as String).toLowerCase().contains(query);
-      final matchesCategory = selectedCategory == 'For you' ||
-          (selectedCategory == 'Trending' && item['category'] == 'Trending') ||
-          item['category'] == selectedCategory;
-      return matchesSearch && matchesCategory;
-    }).toList();
-
-    return SafeArea(
-      child: CustomScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Content',
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(right: 8),
-                    child: Icon(Icons.auto_awesome, color: GCApp.lilac),
-                  ),
-                ],
+    return const SafeArea(
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.all(30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.play_circle_outline, size: 54, color: GCApp.lilac),
+              SizedBox(height: 18),
+              Text(
+                'Content is coming next',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
               ),
-            ),
-          ),
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Text(
-                'Stories, edits, sounds and moments from your community.',
-                style: TextStyle(color: Colors.white60, height: 1.4),
+              SizedBox(height: 8),
+              Text(
+                'There are no published videos or collections yet. Real community content will appear here when publishing is implemented.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54, height: 1.5),
               ),
-            ),
+            ],
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: TextField(
-                controller: searchController,
-                onChanged: (_) => setState(() {}),
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Search content',
-                  prefixIcon: const Icon(Icons.search, color: GCApp.lilac),
-                  filled: true,
-                  fillColor: GCApp.surface,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 48,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: categories.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final category = categories[index];
-                  final selected = selectedCategory == category;
-                  return ChoiceChip(
-                    label: Text(category),
-                    selected: selected,
-                    onSelected: (_) => setState(() => selectedCategory = category),
-                    backgroundColor: GCApp.surface,
-                    selectedColor: GCApp.primary.withValues(alpha: 0.42),
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                    side: BorderSide(
-                      color: selected ? GCApp.lilac.withValues(alpha: 0.55) : Colors.white12,
-                    ),
-                    showCheckmark: false,
-                  );
-                },
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-            sliver: filteredItems.isEmpty
-                ? const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 36),
-                      child: Center(
-                        child: Text(
-                          'No content found.',
-                          style: TextStyle(color: Colors.white54),
-                        ),
-                      ),
-                    ),
-                  )
-                : SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 230,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      mainAxisExtent: 188,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final item = filteredItems[index];
-                        return _ContentTile(
-                          title: item['title'] as String,
-                          subtitle: item['subtitle'] as String,
-                          tag: item['tag'] as String,
-                          icon: item['icon'] as IconData,
-                          colors: item['colors'] as List<Color>,
-                        );
-                      },
-                      childCount: filteredItems.length,
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ContentTile extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String tag;
-  final IconData icon;
-  final List<Color> colors;
-
-  const _ContentTile({
-    required this.title,
-    required this.subtitle,
-    required this.tag,
-    required this.icon,
-    required this.colors,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
         ),
-        border: Border.all(color: Colors.white.withValues(alpha: .08)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Align(
-            alignment: Alignment.topRight,
-            child: Icon(icon, size: 30, color: GCApp.lilac),
-          ),
-          const Spacer(),
-          Text(
-            tag,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white60,
-              fontSize: 9,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.25),
-          ),
-        ],
       ),
     );
   }
@@ -2297,27 +2034,48 @@ class ChatsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: chats.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(height: 5),
-              itemBuilder: (context, index) {
-                final chat = chats[index];
-                final messages = chat['messages'] as List;
-                final lastMessage = messages.isNotEmpty
-                    ? messages.last['text'] as String
-                    : chat['message'] as String;
-
-                return ChatTile(
-                  name: chat['name'] as String,
-                  message: lastMessage,
-                  time: chat['time'] as String,
-                  initials: chat['initials'] as String,
-                  onTap: () => onChatTap(chat),
-                );
-              },
-            ),
+            child: chats.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.forum_outlined, size: 52, color: GCApp.lilac),
+                          SizedBox(height: 16),
+                          Text(
+                            'No conversations yet',
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Your real conversations will appear here. Find people from the Home tab to view their profiles.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white54, height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: chats.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 5),
+                    itemBuilder: (context, index) {
+                      final chat = chats[index];
+                      final messages = chat['messages'] as List;
+                      final lastMessage = messages.isNotEmpty
+                          ? messages.last['text'] as String
+                          : chat['message'] as String;
+                      return ChatTile(
+                        name: chat['name'] as String,
+                        message: lastMessage,
+                        time: chat['time'] as String,
+                        initials: chat['initials'] as String,
+                        onTap: () => onChatTap(chat),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -2670,21 +2428,9 @@ class _FriendsPageState extends State<FriendsPage> {
   final TextEditingController searchController =
       TextEditingController();
 
-  final List<Map<String, dynamic>> friends = [
-    {'name': 'Alex Morgan', 'initials': 'AM', 'status': 'Online'},
-    {'name': 'Sam Wilson', 'initials': 'SW', 'status': 'Away'},
-  ];
-
-  final List<Map<String, String>> requests = [
-    {'name': 'Jordan Lee', 'initials': 'JL'},
-    {'name': 'Taylor Reed', 'initials': 'TR'},
-  ];
-
-  final List<Map<String, String>> suggestions = [
-    {'name': 'Jamie Parker', 'initials': 'JP'},
-    {'name': 'Casey Brown', 'initials': 'CB'},
-    {'name': 'Riley Smith', 'initials': 'RS'},
-  ];
+  final List<Map<String, dynamic>> friends = [];
+  final List<Map<String, String>> requests = [];
+  final List<Map<String, String>> suggestions = [];
 
   final Set<String> sentRequests = {};
 
@@ -3003,6 +2749,303 @@ class _FriendsPageState extends State<FriendsPage> {
 }
 
 
+class UserSearchPage extends StatefulWidget {
+  final String currentUserId;
+
+  const UserSearchPage({super.key, required this.currentUserId});
+
+  @override
+  State<UserSearchPage> createState() => _UserSearchPageState();
+}
+
+class _UserSearchPageState extends State<UserSearchPage> {
+  final TextEditingController controller = TextEditingController();
+  List<GCProfile> results = const [];
+  bool loading = false;
+  bool searched = false;
+  String? errorText;
+  int requestId = 0;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> search(String rawQuery) async {
+    final query = rawQuery.trim();
+    final id = ++requestId;
+    if (query.length < 2) {
+      setState(() {
+        results = const [];
+        searched = false;
+        loading = false;
+        errorText = null;
+      });
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      searched = true;
+      errorText = null;
+    });
+
+    try {
+      final found = await GCBackend.searchProfiles(
+        query,
+        excludeUserId: widget.currentUserId,
+      );
+      if (!mounted || id != requestId) return;
+      setState(() {
+        results = found;
+        loading = false;
+      });
+    } on GCException catch (error) {
+      if (!mounted || id != requestId) return;
+      setState(() {
+        loading = false;
+        errorText = error.message;
+        results = const [];
+      });
+    }
+  }
+
+  void openProfile(GCProfile profile) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PublicProfilePage(username: profile.username),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Find people'),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: TextField(
+                controller: controller,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onSubmitted: search,
+                onChanged: (value) {
+                  if (value.trim().length < 2) search(value);
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search username or name',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Search',
+                    onPressed: () => search(controller.text),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                  filled: true,
+                  fillColor: GCApp.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: Colors.white.withValues(alpha: .07)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(color: GCApp.lilac),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _buildResults(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResults() {
+    if (loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: GCApp.lilac, strokeWidth: 2.4),
+      );
+    }
+    if (errorText != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Text(errorText!, textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, height: 1.5)),
+        ),
+      );
+    }
+    if (results.isEmpty) {
+      final message = searched
+          ? 'No profiles found. Try another name or username.'
+          : 'Search by someone’s name or GC username.';
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.person_search_rounded, size: 48,
+                  color: GCApp.lilac.withValues(alpha: .8)),
+              const SizedBox(height: 14),
+              Text(message, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white54, height: 1.5)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      itemCount: results.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final profile = results[index];
+        return Material(
+          color: GCApp.surface,
+          borderRadius: BorderRadius.circular(16),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            leading: CircleAvatar(
+              backgroundColor: GCApp.primary.withValues(alpha: .2),
+              backgroundImage: profile.avatarUrl == null
+                  ? null
+                  : NetworkImage(profile.avatarUrl!),
+              child: profile.avatarUrl == null
+                  ? Text(profile.initials,
+                      style: const TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold))
+                  : null,
+            ),
+            title: Text(profile.fullName,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(profile.handle,
+                style: const TextStyle(color: GCApp.lilac, fontSize: 12)),
+            trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+            onTap: () => openProfile(profile),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class PublicProfilePage extends StatefulWidget {
+  final String username;
+
+  const PublicProfilePage({super.key, required this.username});
+
+  @override
+  State<PublicProfilePage> createState() => _PublicProfilePageState();
+}
+
+class _PublicProfilePageState extends State<PublicProfilePage> {
+  GCProfile? profile;
+  bool loading = true;
+  String? errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfile();
+  }
+
+  Future<void> loadProfile() async {
+    try {
+      final loaded = await GCBackend.fetchPublicProfile(widget.username);
+      if (!mounted) return;
+      setState(() {
+        profile = loaded;
+        loading = false;
+      });
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = error.message;
+        loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Profile'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: loading
+              ? const CircularProgressIndicator(color: GCApp.lilac, strokeWidth: 2.4)
+              : errorText != null
+                  ? Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Text(errorText!, textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, height: 1.5)),
+                    )
+                  : profile == null
+                      ? const Text('This profile is no longer available.',
+                          style: TextStyle(color: Colors.white54))
+                      : _publicProfileContent(profile!),
+        ),
+      ),
+    );
+  }
+
+  Widget _publicProfileContent(GCProfile value) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 48,
+            backgroundColor: GCApp.primary.withValues(alpha: .22),
+            backgroundImage: value.avatarUrl == null
+                ? null
+                : NetworkImage(value.avatarUrl!),
+            child: value.avatarUrl == null
+                ? Text(value.initials,
+                    style: const TextStyle(
+                        color: GCApp.lilac, fontSize: 25, fontWeight: FontWeight.w800))
+                : null,
+          ),
+          const SizedBox(height: 18),
+          Text(value.fullName,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text(value.handle,
+              style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
+          if (value.bio.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(value.bio,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, height: 1.5)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class ProfilePage extends StatefulWidget {
   final GCProfile profile;
   final String email;
@@ -3024,10 +3067,10 @@ class _ProfilePageState extends State<ProfilePage> {
   int selectedContentTab = 0;
 
   Future<void> editProfile() async {
-    final updated = await showDialog<GCProfile>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _EditProfileDialog(profile: widget.profile),
+    final updated = await Navigator.of(context).push<GCProfile>(
+      MaterialPageRoute(
+        builder: (_) => _EditProfilePage(profile: widget.profile),
+      ),
     );
 
     if (!mounted || updated == null) return;
@@ -3611,17 +3654,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-/// Saves to Supabase itself, so it can stay open and show the error when a save
-/// fails (for example "That username is already taken").
-class _EditProfileDialog extends StatefulWidget {
+/// Dedicated full-screen profile editor. Saving returns the updated row to
+/// the profile tab; validation and server errors stay on this page.
+class _EditProfilePage extends StatefulWidget {
   final GCProfile profile;
-  const _EditProfileDialog({required this.profile});
+  const _EditProfilePage({required this.profile});
 
   @override
-  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+  State<_EditProfilePage> createState() => _EditProfilePageState();
 }
 
-class _EditProfileDialogState extends State<_EditProfileDialog> {
+class _EditProfilePageState extends State<_EditProfilePage> {
   late final TextEditingController nameController;
   late final TextEditingController usernameController;
   late final TextEditingController bioController;
@@ -3660,8 +3703,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     }
 
     final current = widget.profile;
-    if (name == current.fullName && username == current.username && bio == current.bio) {
-      Navigator.pop(context); // nothing changed
+    if (name == current.fullName &&
+        username == current.username &&
+        bio == current.bio) {
+      Navigator.pop(context);
       return;
     }
 
@@ -3688,79 +3733,145 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     }
   }
 
+  InputDecoration _decoration(String label, {String? prefix, String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      prefixText: prefix,
+      hintText: hint,
+      filled: true,
+      fillColor: GCApp.surface,
+      counterStyle: const TextStyle(color: Colors.white38),
+      labelStyle: const TextStyle(color: Colors.white60),
+      hintStyle: const TextStyle(color: Colors.white30),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: GCApp.lilac, width: 1.2),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !busy,
-        child: AlertDialog(
-          backgroundColor: GCApp.surface,
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        backgroundColor: GCApp.background,
+        appBar: AppBar(
+          backgroundColor: GCApp.background,
           title: const Text('Edit profile'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxNameLength,
-                  decoration: const InputDecoration(labelText: 'Display name', counterText: ''),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: usernameController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxUsernameLength,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Username',
-                    prefixText: '@',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: bioController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxBioLength,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Bio',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        errorText!,
-                        style: const TextStyle(color: _gcErrorColor, fontSize: 12.5, height: 1.4),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
           actions: [
             TextButton(
               onPressed: busy ? null : () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: busy ? null : save,
-              child: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                    )
-                  : const Text('Save'),
-            ),
+            const SizedBox(width: 8),
           ],
         ),
-      );
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Make it yours.',
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'Your profile is how people recognise you on GC.',
+                  style: TextStyle(color: Colors.white54, height: 1.45),
+                ),
+                const SizedBox(height: 30),
+                TextField(
+                  controller: nameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxNameLength,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: _decoration('Display name'),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: usernameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxUsernameLength,
+                  autocorrect: false,
+                  decoration: _decoration('Username', prefix: '@'),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: bioController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxBioLength,
+                  maxLines: 4,
+                  minLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: _decoration(
+                    'Bio',
+                    hint: 'A little about you…',
+                  ).copyWith(alignLabelWithHint: true),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      errorText!,
+                      style: const TextStyle(
+                        color: _gcErrorColor,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton(
+                    onPressed: busy ? null : save,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: GCApp.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Save changes',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class PlaceholderPage extends StatelessWidget {
