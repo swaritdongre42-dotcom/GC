@@ -1276,11 +1276,24 @@ class _HomePageState extends State<HomePage> {
     )));
   }
 
+  void openUserSearch() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UserSearchPage(currentUserId: widget.profile.id),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
       ChatsPage(chats: chats, onChatTap: openChat),
-      HomeFeedPage(firstName: widget.profile.firstName, onOpenFriends: openFriends),
+      HomeFeedPage(
+        firstName: widget.profile.firstName,
+        onOpenFriends: openFriends,
+        onOpenUserSearch: openUserSearch,
+      ),
       const DropPage(),
       const ContentPage(),
       ProfilePage(
@@ -1332,7 +1345,13 @@ class _SimpleAppBar extends StatelessWidget implements PreferredSizeWidget {
 class HomeFeedPage extends StatefulWidget {
   final String firstName;
   final VoidCallback onOpenFriends;
-  const HomeFeedPage({super.key, required this.firstName, required this.onOpenFriends});
+  final VoidCallback onOpenUserSearch;
+  const HomeFeedPage({
+    super.key,
+    required this.firstName,
+    required this.onOpenFriends,
+    required this.onOpenUserSearch,
+  });
 
   @override
   State<HomeFeedPage> createState() => _HomeFeedPageState();
@@ -1434,14 +1453,14 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
             )),
           ),
           IconButton(
-            onPressed: widget.onOpenFriends,
-            icon: const Icon(Icons.people_outline, color: GCApp.lilac),
+            tooltip: 'Search users',
+            onPressed: widget.onOpenUserSearch,
+            icon: const Icon(Icons.search_rounded, color: GCApp.lilac),
           ),
           IconButton(
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Notifications will be connected later.')),
-            ),
-            icon: const Icon(Icons.notifications_none, color: Colors.white),
+            tooltip: 'Friends',
+            onPressed: widget.onOpenFriends,
+            icon: const Icon(Icons.people_outline, color: Colors.white),
           ),
         ]),
         const SizedBox(height: 12),
@@ -3002,6 +3021,303 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 }
 
+
+class UserSearchPage extends StatefulWidget {
+  final String currentUserId;
+
+  const UserSearchPage({super.key, required this.currentUserId});
+
+  @override
+  State<UserSearchPage> createState() => _UserSearchPageState();
+}
+
+class _UserSearchPageState extends State<UserSearchPage> {
+  final TextEditingController controller = TextEditingController();
+  List<GCProfile> results = const [];
+  bool loading = false;
+  bool searched = false;
+  String? errorText;
+  int requestId = 0;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> search(String rawQuery) async {
+    final query = rawQuery.trim();
+    final id = ++requestId;
+    if (query.length < 2) {
+      setState(() {
+        results = const [];
+        searched = false;
+        loading = false;
+        errorText = null;
+      });
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      searched = true;
+      errorText = null;
+    });
+
+    try {
+      final found = await GCBackend.searchProfiles(
+        query,
+        excludeUserId: widget.currentUserId,
+      );
+      if (!mounted || id != requestId) return;
+      setState(() {
+        results = found;
+        loading = false;
+      });
+    } on GCException catch (error) {
+      if (!mounted || id != requestId) return;
+      setState(() {
+        loading = false;
+        errorText = error.message;
+        results = const [];
+      });
+    }
+  }
+
+  void openProfile(GCProfile profile) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PublicProfilePage(username: profile.username),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Find people'),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: TextField(
+                controller: controller,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onSubmitted: search,
+                onChanged: (value) {
+                  if (value.trim().length < 2) search(value);
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search username or name',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Search',
+                    onPressed: () => search(controller.text),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                  filled: true,
+                  fillColor: GCApp.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: Colors.white.withValues(alpha: .07)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(color: GCApp.lilac),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _buildResults(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResults() {
+    if (loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: GCApp.lilac, strokeWidth: 2.4),
+      );
+    }
+    if (errorText != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Text(errorText!, textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, height: 1.5)),
+        ),
+      );
+    }
+    if (results.isEmpty) {
+      final message = searched
+          ? 'No profiles found. Try another name or username.'
+          : 'Search by someone’s name or GC username.';
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.person_search_rounded, size: 48,
+                  color: GCApp.lilac.withValues(alpha: .8)),
+              const SizedBox(height: 14),
+              Text(message, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white54, height: 1.5)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      itemCount: results.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final profile = results[index];
+        return Material(
+          color: GCApp.surface,
+          borderRadius: BorderRadius.circular(16),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            leading: CircleAvatar(
+              backgroundColor: GCApp.primary.withValues(alpha: .2),
+              backgroundImage: profile.avatarUrl == null
+                  ? null
+                  : NetworkImage(profile.avatarUrl!),
+              child: profile.avatarUrl == null
+                  ? Text(profile.initials,
+                      style: const TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold))
+                  : null,
+            ),
+            title: Text(profile.fullName,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(profile.handle,
+                style: const TextStyle(color: GCApp.lilac, fontSize: 12)),
+            trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+            onTap: () => openProfile(profile),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class PublicProfilePage extends StatefulWidget {
+  final String username;
+
+  const PublicProfilePage({super.key, required this.username});
+
+  @override
+  State<PublicProfilePage> createState() => _PublicProfilePageState();
+}
+
+class _PublicProfilePageState extends State<PublicProfilePage> {
+  GCProfile? profile;
+  bool loading = true;
+  String? errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfile();
+  }
+
+  Future<void> loadProfile() async {
+    try {
+      final loaded = await GCBackend.fetchPublicProfile(widget.username);
+      if (!mounted) return;
+      setState(() {
+        profile = loaded;
+        loading = false;
+      });
+    } on GCException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = error.message;
+        loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Profile'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: loading
+              ? const CircularProgressIndicator(color: GCApp.lilac, strokeWidth: 2.4)
+              : errorText != null
+                  ? Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Text(errorText!, textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, height: 1.5)),
+                    )
+                  : profile == null
+                      ? const Text('This profile is no longer available.',
+                          style: TextStyle(color: Colors.white54))
+                      : _publicProfileContent(profile!),
+        ),
+      ),
+    );
+  }
+
+  Widget _publicProfileContent(GCProfile value) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 48,
+            backgroundColor: GCApp.primary.withValues(alpha: .22),
+            backgroundImage: value.avatarUrl == null
+                ? null
+                : NetworkImage(value.avatarUrl!),
+            child: value.avatarUrl == null
+                ? Text(value.initials,
+                    style: const TextStyle(
+                        color: GCApp.lilac, fontSize: 25, fontWeight: FontWeight.w800))
+                : null,
+          ),
+          const SizedBox(height: 18),
+          Text(value.fullName,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text(value.handle,
+              style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
+          if (value.bio.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(value.bio,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, height: 1.5)),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 class ProfilePage extends StatefulWidget {
   final GCProfile profile;
