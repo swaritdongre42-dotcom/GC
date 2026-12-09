@@ -1982,6 +1982,418 @@ class ContentPage extends StatelessWidget {
   }
 }
 
+class ChatsPage extends StatelessWidget {
+  final List<Map<String, dynamic>> chats;
+  final Function(Map<String, dynamic>) onChatTap;
+
+  const ChatsPage({
+    super.key,
+    required this.chats,
+    required this.onChatTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+            child: TextField(
+              decoration: InputDecoration(
+                hintText: 'Search conversations',
+                hintStyle: const TextStyle(color: Colors.white38),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: GCApp.lilac,
+                ),
+                filled: true,
+                fillColor: GCApp.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 15),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              'Messages',
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: chats.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(height: 5),
+              itemBuilder: (context, index) {
+                final chat = chats[index];
+                final messages = chat['messages'] as List;
+                final lastMessage = messages.isNotEmpty
+                    ? messages.last['text'] as String
+                    : chat['message'] as String;
+
+                return ChatTile(
+                  name: chat['name'] as String,
+                  message: lastMessage,
+                  time: chat['time'] as String,
+                  initials: chat['initials'] as String,
+                  onTap: () => onChatTap(chat),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ChatTile extends StatelessWidget {
+  final String name;
+  final String message;
+  final String time;
+  final String initials;
+  final VoidCallback onTap;
+
+  const ChatTile({
+    super.key,
+    required this.name,
+    required this.message,
+    required this.time,
+    required this.initials,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 5,
+      ),
+      leading: CircleAvatar(
+        radius: 25,
+        backgroundColor: GCApp.primary.withValues(alpha: 0.2),
+        child: Text(
+          initials,
+          style: const TextStyle(
+            color: GCApp.lilac,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      title: Text(
+        name,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        message,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white54),
+      ),
+      trailing: Text(
+        time,
+        style: const TextStyle(
+          color: Colors.white38,
+          fontSize: 11,
+        ),
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+class ConversationPage extends StatefulWidget {
+  final Map<String, dynamic> chat;
+
+  const ConversationPage({
+    super.key,
+    required this.chat,
+  });
+
+  @override
+  State<ConversationPage> createState() => _ConversationPageState();
+}
+
+class _ConversationPageState extends State<ConversationPage> {
+  final TextEditingController messageController =
+      TextEditingController();
+  final ScrollController scrollController = ScrollController();
+
+  late List<Map<String, dynamic>> messages;
+
+  @override
+  void initState() {
+    super.initState();
+    messages = List<Map<String, dynamic>>.from(
+      widget.chat['messages'] as List,
+    );
+  }
+
+  void sendMessage() {
+    final text = messageController.text.trim();
+
+    if (text.isEmpty) return;
+
+    setState(() {
+      messages.add({
+        'text': text,
+        'sent': true,
+      });
+
+      widget.chat['messages'] = messages;
+      widget.chat['message'] = text;
+    });
+
+    messageController.clear();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    messageController.dispose();
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.chat['name'] as String;
+    final initials = widget.chat['initials'] as String;
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 19,
+              backgroundColor:
+                  GCApp.primary.withValues(alpha: 0.2),
+              child: Text(
+                initials,
+                style: const TextStyle(
+                  color: GCApp.lilac,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(
+              Icons.more_vert,
+              color: GCApp.lilac,
+            ),
+          ),
+        ],
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF111020),
+              GCApp.background,
+              Color(0xFF100D1D),
+            ],
+          ),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  final isSent = message['sent'] as bool;
+
+                  return Align(
+                    alignment: isSent
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            MediaQuery.of(context).size.width * 0.76,
+                      ),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: isSent
+                            ? const LinearGradient(
+                                colors: [
+                                  Color(0xFF7542D8),
+                                  Color(0xFF9B68F5),
+                                ],
+                              )
+                            : null,
+                        color: isSent ? null : GCApp.surface,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(18),
+                          topRight: const Radius.circular(18),
+                          bottomLeft: Radius.circular(
+                            isSent ? 18 : 5,
+                          ),
+                          bottomRight: Radius.circular(
+                            isSent ? 5 : 18,
+                          ),
+                        ),
+                        boxShadow: isSent
+                            ? [
+                                BoxShadow(
+                                  color: GCApp.primary.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  blurRadius: 15,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : [],
+                      ),
+                      child: Text(
+                        message['text'] as String,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              decoration: BoxDecoration(
+                color: GCApp.background.withValues(alpha: 0.95),
+                border: const Border(
+                  top: BorderSide(
+                    color: Color(0xFF29253A),
+                    width: 0.6,
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: messageController,
+                        minLines: 1,
+                        maxLines: 5,
+                        textCapitalization:
+                            TextCapitalization.sentences,
+                        onSubmitted: (_) => sendMessage(),
+                        decoration: InputDecoration(
+                          hintText: 'Message...',
+                          hintStyle:
+                              const TextStyle(color: Colors.white38),
+                          filled: true,
+                          fillColor: GCApp.surface,
+                          contentPadding:
+                              const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 13,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(25),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFF7542D8),
+                            Color(0xFFAA7BFF),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: [
+                          BoxShadow(
+                            color: GCApp.primary.withValues(
+                              alpha: 0.3,
+                            ),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: IconButton(
+                        onPressed: sendMessage,
+                        icon: const Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class FriendsPage extends StatefulWidget {
   const FriendsPage({super.key});
 
