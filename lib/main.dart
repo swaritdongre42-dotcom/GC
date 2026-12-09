@@ -2032,27 +2032,48 @@ class ChatsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: chats.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(height: 5),
-              itemBuilder: (context, index) {
-                final chat = chats[index];
-                final messages = chat['messages'] as List;
-                final lastMessage = messages.isNotEmpty
-                    ? messages.last['text'] as String
-                    : chat['message'] as String;
-
-                return ChatTile(
-                  name: chat['name'] as String,
-                  message: lastMessage,
-                  time: chat['time'] as String,
-                  initials: chat['initials'] as String,
-                  onTap: () => onChatTap(chat),
-                );
-              },
-            ),
+            child: chats.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.forum_outlined, size: 52, color: GCApp.lilac),
+                          SizedBox(height: 16),
+                          Text(
+                            'No conversations yet',
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Your real conversations will appear here. Find people from the Home tab to view their profiles.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white54, height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: chats.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 5),
+                    itemBuilder: (context, index) {
+                      final chat = chats[index];
+                      final messages = chat['messages'] as List;
+                      final lastMessage = messages.isNotEmpty
+                          ? messages.last['text'] as String
+                          : chat['message'] as String;
+                      return ChatTile(
+                        name: chat['name'] as String,
+                        message: lastMessage,
+                        time: chat['time'] as String,
+                        initials: chat['initials'] as String,
+                        onTap: () => onChatTap(chat),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
