@@ -1242,28 +1242,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 1;
 
-  final List<Map<String, dynamic>> chats = [
-    {
-      'name': 'Alex Morgan', 'message': 'Hey! How are you?', 'time': '10:42', 'initials': 'AM',
-      'messages': [
-        {'text': 'Hey! How are you?', 'sent': false},
-        {'text': 'I am doing great. How about you?', 'sent': true},
-        {'text': 'Pretty good! What are you working on?', 'sent': false},
-      ],
-    },
-    {
-      'name': 'Design Team', 'message': 'The new design looks great!', 'time': '09:30', 'initials': 'DT',
-      'messages': [{'text': 'The new design looks great!', 'sent': false}],
-    },
-    {
-      'name': 'Sam Wilson', 'message': 'See you tomorrow.', 'time': 'Yesterday', 'initials': 'SW',
-      'messages': [{'text': 'See you tomorrow.', 'sent': false}],
-    },
-    {
-      'name': 'Project GC', 'message': 'Welcome to the group!', 'time': 'Yesterday', 'initials': 'GC',
-      'messages': [{'text': 'Welcome to the group!', 'sent': false}],
-    },
-  ];
+  final List<Map<String, dynamic>> chats = const [];
 
   void openChat(Map<String, dynamic> chat) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => ConversationPage(chat: chat)))
@@ -1360,27 +1339,6 @@ class HomeFeedPage extends StatefulWidget {
 class _HomeFeedPageState extends State<HomeFeedPage> {
   final Set<int> likedPosts = {};
   final Set<int> savedPosts = {};
-  final Map<int, List<Map<String, String>>> postComments = {
-    0: [
-      {'name': 'Aarav', 'handle': '@aarav.exe', 'text': 'This edit is beautiful 💜'},
-      {'name': 'Tanya', 'handle': '@tanya.jpg', 'text': 'The song choice is perfect!'},
-      {'name': 'You', 'handle': '@you', 'text': 'The colours came together so well.'},
-    ],
-    1: [
-      {'name': 'Riya', 'handle': '@riya._', 'text': 'Season 07 is so good 😭'},
-      {'name': 'Kunal', 'handle': '@kunal', 'text': 'That last drop was unreal.'},
-    ],
-  };
-
-  final List<Map<String, String>> stories = const [
-    {'name': 'You', 'kind': 'add'},
-    {'name': 'Aarav', 'kind': 'person'},
-    {'name': 'Riya', 'kind': 'person'},
-    {'name': 'Dev', 'kind': 'person'},
-    {'name': 'Tanya', 'kind': 'sky'},
-    {'name': 'Kunal', 'kind': 'forest'},
-  ];
-
   Future<void> openComments(int id, String postName) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -1411,23 +1369,33 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _homeHeader(context)),
-          SliverToBoxAdapter(child: _stories()),
-          SliverToBoxAdapter(child: _dailyDrop(context)),
-          SliverToBoxAdapter(
-            child: _postCard(
-              0, 'Riya', '@riya._',
-              'Just finished my favourite song edit after so long...\nhow’s it? 💜',
-              'Night Changes', true, 842, 64,
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(30),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.dynamic_feed_outlined,
+                        size: 52, color: GCApp.lilac.withValues(alpha: .8)),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Your feed is getting ready',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Real posts and stories will appear here when publishing is connected.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white54, height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: _postCard(
-              1, 'Dev', '@devlmao',
-              'this season is actually insane 😭\nthe themes, the drops, the vibes... everything is just different this time.',
-              'SEASON 07 · THE ECHOES', false, 1204, 89,
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
     );
@@ -1491,30 +1459,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 Text('${widget.firstName} ✦', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
                 const Text('Better days. Same chaos.', style: TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.emoji_events, color: Color(0xFFFFD18A), size: 22),
-                        const SizedBox(width: 8),
-                        const Text('GC Rank  #184', style: TextStyle(fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                    Container(width: 1, height: 34, color: Colors.white24),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Season 07', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                        Text('#21', style: TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold, fontSize: 18)),
-                        Text('Ends in 2d', style: TextStyle(color: Colors.white54, fontSize: 10)),
-                      ],
-                    ),
-                  ],
+                const Text(
+                  'Your space on GC starts here.',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
             ),
@@ -2689,21 +2636,9 @@ class _FriendsPageState extends State<FriendsPage> {
   final TextEditingController searchController =
       TextEditingController();
 
-  final List<Map<String, dynamic>> friends = [
-    {'name': 'Alex Morgan', 'initials': 'AM', 'status': 'Online'},
-    {'name': 'Sam Wilson', 'initials': 'SW', 'status': 'Away'},
-  ];
-
-  final List<Map<String, String>> requests = [
-    {'name': 'Jordan Lee', 'initials': 'JL'},
-    {'name': 'Taylor Reed', 'initials': 'TR'},
-  ];
-
-  final List<Map<String, String>> suggestions = [
-    {'name': 'Jamie Parker', 'initials': 'JP'},
-    {'name': 'Casey Brown', 'initials': 'CB'},
-    {'name': 'Riley Smith', 'initials': 'RS'},
-  ];
+  final List<Map<String, dynamic>> friends = [];
+  final List<Map<String, String>> requests = [];
+  final List<Map<String, String>> suggestions = [];
 
   final Set<String> sentRequests = {};
 
