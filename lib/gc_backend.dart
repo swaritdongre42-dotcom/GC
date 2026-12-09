@@ -253,6 +253,45 @@ class GCBackend {
     });
   }
 
+  /// Searches public profiles by username or display name.
+  /// Search is available only to signed-in users through the authenticated
+  /// client; the database RLS policy exposes profile fields, never auth emails.
+  static Future<List<GCProfile>> searchProfiles(
+    String rawQuery, {
+    String? excludeUserId,
+  }) {
+    final query = rawQuery.trim().replaceAll(
+      RegExp(r'[%_,()\\]'),
+      ' ',
+    ).trim();
+    if (query.length < 2) return Future.value(const <GCProfile>[]);
+
+    return _guard(() async {
+      var request = _client
+          .from('profiles')
+          .select(_profileColumns)
+          .or('username.ilike.%$query%,full_name.ilike.%$query%');
+      if (excludeUserId != null && excludeUserId.isNotEmpty) {
+        request = request.neq('id', excludeUserId);
+      }
+      final rows = await request.order('username').limit(25);
+      return rows.map(GCProfile.fromMap).toList(growable: false);
+    });
+  }
+
+  /// Fetches one public profile by its unique, lower-case username.
+  static Future<GCProfile?> fetchPublicProfile(String rawUsername) {
+    final username = GCValidators.normalizeUsername(rawUsername);
+    return _guard(() async {
+      final row = await _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('username', username)
+          .maybeSingle();
+      return row == null ? null : GCProfile.fromMap(row);
+    });
+  }
+
   // -------------------------------------------------------------- errors ----
 
   static Future<T> _guard<T>(Future<T> Function() action) async {
