@@ -226,6 +226,37 @@ void main() {
       expect(find.text('Test ✦'), findsOneWidget);
     });
 
+    testWidgets('Chats tab shows an honest empty state instead of demo conversations', (tester) async {
+      await pumpHome(tester);
+
+      await tester.tap(find.text('Chats'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('No conversations yet'), findsOneWidget);
+      expect(find.text('Alex Morgan'), findsNothing);
+      expect(find.text('Design Team'), findsNothing);
+    });
+
+    testWidgets('Home search opens the real user search page', (tester) async {
+      await pumpHome(tester);
+
+      await tester.tap(find.byTooltip('Search users'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Find people'), findsOneWidget);
+      expect(find.text('Search by someone’s name or GC username.'), findsOneWidget);
+    });
+
+    testWidgets('Content tab shows an empty state until real publishing exists', (tester) async {
+      await pumpHome(tester);
+
+      await tester.tap(find.text('Content'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Content is coming next'), findsOneWidget);
+      expect(find.text('Visual edits'), findsNothing);
+    });
+
     testWidgets('Profile tab shows the profile and the real email / user ID', (tester) async {
       await pumpHome(tester);
 
