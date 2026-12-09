@@ -249,26 +249,27 @@ await tester.pumpAndSettle();
       expect(find.text(_testProfile.id), findsOneWidget);
     });
 
-    testWidgets('Edit profile validates the username and keeps the dialog open', (tester) async {
+    testWidgets('Edit profile opens a page and validates the username', (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Profile'));
       await tester.pump(const Duration(milliseconds: 400));
       await _tapVisible(tester, find.text('Edit profile'));
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Make it yours.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Username'), 'ab');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
       await tester.pump();
 
       expect(find.text(GCValidators.username('ab')!), findsOneWidget);
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
 
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Make it yours.'), findsNothing);
     });
   });
 }
