@@ -3024,10 +3024,10 @@ class _ProfilePageState extends State<ProfilePage> {
   int selectedContentTab = 0;
 
   Future<void> editProfile() async {
-    final updated = await showDialog<GCProfile>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _EditProfileDialog(profile: widget.profile),
+    final updated = await Navigator.of(context).push<GCProfile>(
+      MaterialPageRoute(
+        builder: (_) => _EditProfilePage(profile: widget.profile),
+      ),
     );
 
     if (!mounted || updated == null) return;
@@ -3611,17 +3611,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-/// Saves to Supabase itself, so it can stay open and show the error when a save
-/// fails (for example "That username is already taken").
-class _EditProfileDialog extends StatefulWidget {
+/// Dedicated full-screen profile editor. Saving returns the updated row to
+/// the profile tab; validation and server errors stay on this page.
+class _EditProfilePage extends StatefulWidget {
   final GCProfile profile;
-  const _EditProfileDialog({required this.profile});
+  const _EditProfilePage({required this.profile});
 
   @override
-  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+  State<_EditProfilePage> createState() => _EditProfilePageState();
 }
 
-class _EditProfileDialogState extends State<_EditProfileDialog> {
+class _EditProfilePageState extends State<_EditProfilePage> {
   late final TextEditingController nameController;
   late final TextEditingController usernameController;
   late final TextEditingController bioController;
@@ -3660,8 +3660,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     }
 
     final current = widget.profile;
-    if (name == current.fullName && username == current.username && bio == current.bio) {
-      Navigator.pop(context); // nothing changed
+    if (name == current.fullName &&
+        username == current.username &&
+        bio == current.bio) {
+      Navigator.pop(context);
       return;
     }
 
@@ -3688,79 +3690,145 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     }
   }
 
+  InputDecoration _decoration(String label, {String? prefix, String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      prefixText: prefix,
+      hintText: hint,
+      filled: true,
+      fillColor: GCApp.surface,
+      counterStyle: const TextStyle(color: Colors.white38),
+      labelStyle: const TextStyle(color: Colors.white60),
+      hintStyle: const TextStyle(color: Colors.white30),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: GCApp.lilac, width: 1.2),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !busy,
-        child: AlertDialog(
-          backgroundColor: GCApp.surface,
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        backgroundColor: GCApp.background,
+        appBar: AppBar(
+          backgroundColor: GCApp.background,
           title: const Text('Edit profile'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxNameLength,
-                  decoration: const InputDecoration(labelText: 'Display name', counterText: ''),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: usernameController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxUsernameLength,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Username',
-                    prefixText: '@',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: bioController,
-                  enabled: !busy,
-                  maxLength: GCValidators.maxBioLength,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Bio',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        errorText!,
-                        style: const TextStyle(color: _gcErrorColor, fontSize: 12.5, height: 1.4),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
           actions: [
             TextButton(
               onPressed: busy ? null : () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: busy ? null : save,
-              child: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                    )
-                  : const Text('Save'),
-            ),
+            const SizedBox(width: 8),
           ],
         ),
-      );
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Make it yours.',
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'Your profile is how people recognise you on GC.',
+                  style: TextStyle(color: Colors.white54, height: 1.45),
+                ),
+                const SizedBox(height: 30),
+                TextField(
+                  controller: nameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxNameLength,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: _decoration('Display name'),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: usernameController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxUsernameLength,
+                  autocorrect: false,
+                  decoration: _decoration('Username', prefix: '@'),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: bioController,
+                  enabled: !busy,
+                  maxLength: GCValidators.maxBioLength,
+                  maxLines: 4,
+                  minLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: _decoration(
+                    'Bio',
+                    hint: 'A little about you…',
+                  ).copyWith(alignLabelWithHint: true),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      errorText!,
+                      style: const TextStyle(
+                        color: _gcErrorColor,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton(
+                    onPressed: busy ? null : save,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: GCApp.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Save changes',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class PlaceholderPage extends StatelessWidget {
