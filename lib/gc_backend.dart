@@ -267,15 +267,32 @@ class GCBackend {
     if (query.length < 2) return Future.value(const <GCProfile>[]);
 
     return _guard(() async {
-      var request = _client
+      var usernameQuery = _client
           .from('profiles')
           .select(_profileColumns)
-          .or('username.ilike.%$query%,full_name.ilike.%$query%');
+          .ilike('username', '%$query%');
+      var nameQuery = _client
+          .from('profiles')
+          .select(_profileColumns)
+          .ilike('full_name', '%$query%');
+
       if (excludeUserId != null && excludeUserId.isNotEmpty) {
-        request = request.neq('id', excludeUserId);
+        usernameQuery = usernameQuery.neq('id', excludeUserId);
+        nameQuery = nameQuery.neq('id', excludeUserId);
       }
-      final rows = await request.order('username').limit(25);
-      return rows.map(GCProfile.fromMap).toList(growable: false);
+
+      final usernameRows = await usernameQuery.order('username').limit(25);
+      final nameRows = await nameQuery.order('username').limit(25);
+
+      final profilesById = <String, GCProfile>{};
+      for (final row in [...usernameRows, ...nameRows]) {
+        final profile = GCProfile.fromMap(row);
+        profilesById[profile.id] = profile;
+      }
+
+      final results = profilesById.values.toList()
+        ..sort((a, b) => a.username.compareTo(b.username));
+      return results.take(25).toList(growable: false);
     });
   }
 
