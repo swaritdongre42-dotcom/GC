@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_backend.dart';
 import 'gc_profile.dart';
+import 'gc_social_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,33 +75,39 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final url = imageUrl;
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: const Color(0xFF211B35),
-      child: imageUrl == null || imageUrl!.isEmpty
+      child: url == null || url.isEmpty
           ? _fallback()
           : ClipOval(
               child: Image.network(
-                imageUrl!,
+                url,
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _fallback(),
+                errorBuilder: (context, error, stackTrace) => _fallback(),
               ),
             ),
     );
   }
 
-  Widget _fallback() => Center(
-        child: Text(
-          initials,
-          style: TextStyle(
-            color: GCApp.lilac,
-            fontSize: size * .29,
-            fontWeight: FontWeight.w800,
-          ),
+  Widget _fallback() {
+    // Convert malformed surrogate sequences to safe replacement runes before
+    // passing user-controlled initials to Flutter's text painter.
+    final safeInitials = String.fromCharCodes(initials.runes);
+    return Center(
+      child: Text(
+        safeInitials,
+        style: TextStyle(
+          color: GCApp.lilac,
+          fontSize: size * .29,
+          fontWeight: FontWeight.w800,
         ),
-      );
+      ),
+    );
+  }
 }
 
 class AuthGate extends StatefulWidget {
@@ -1288,6 +1295,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 1;
+  int chatsRefreshVersion = 0;
 
   final List<Map<String, dynamic>> chats = const [];
 
@@ -1297,9 +1305,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void openFriends() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
-      appBar: const _SimpleAppBar(title: 'Friends'), body: const FriendsPage(),
-    )));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const GCFriendRequestsPage()));
   }
 
   void openUserSearch() {
@@ -1311,10 +1317,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void openPublicProfile(GCProfile profile) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PublicProfilePage(username: profile.username),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      ChatsPage(chats: chats, onChatTap: openChat),
+      GCChatsPage(key: ValueKey(chatsRefreshVersion), currentUserId: widget.profile.id, onOpenSearch: openUserSearch, onOpenProfile: openPublicProfile),
       HomeFeedPage(
         firstName: widget.profile.firstName,
         onOpenFriends: openFriends,
@@ -1337,7 +1352,10 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: const Color(0xFF080914),
         indicatorColor: GCApp.primary.withValues(alpha: 0.16),
         selectedIndex: selectedIndex,
-        onDestinationSelected: (index) => setState(() => selectedIndex = index),
+        onDestinationSelected: (index) => setState(() {
+          selectedIndex = index;
+          if (index == 0) chatsRefreshVersion++;
+        }),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble, color: GCApp.lilac), label: 'Chats'),
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded, color: GCApp.lilac), label: 'Home'),
@@ -2888,7 +2906,7 @@ class _UserSearchPageState extends State<UserSearchPage> {
                   if (value.trim().length < 2) search(value);
                 },
                 decoration: InputDecoration(
-                  hintText: 'Search username or name',
+                  hintText: 'Search GC ID (@username) or name',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: IconButton(
                     tooltip: 'Search',
@@ -2978,7 +2996,14 @@ class _UserSearchPageState extends State<UserSearchPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(profile.handle,
                 style: const TextStyle(color: GCApp.lilac, fontSize: 12)),
-            trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+            trailing: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('View profile', style: TextStyle(color: GCApp.lilac, fontSize: 11, fontWeight: FontWeight.w600)),
+                SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              ],
+            ),
             onTap: () => openProfile(profile),
           ),
         );
@@ -3053,28 +3078,37 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Widget _publicProfileContent(GCProfile value) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ProfileAvatar(
-            imageUrl: value.avatarUrl,
-            initials: value.initials,
-            size: 96,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 92),
+              const SizedBox(width: 28),
+              Expanded(
+                child: Center(
+                  child: GCFriendsCount(userId: value.id),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          Text(value.fullName,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          Text(value.handle,
-              style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
-          if (value.bio.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(value.bio,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, height: 1.5)),
+          const SizedBox(height: 20),
+          Text(value.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
+          if (value.bio.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
           ],
+          const SizedBox(height: 20),
+          GCFriendActions(
+            profile: value,
+            onOpenProfile: (_) => Navigator.of(context).pop(),
+          ),
+          const SizedBox(height: 24),
+          const Divider(color: Colors.white12, height: 1),
         ],
       ),
     );
@@ -3534,7 +3568,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Row(
                   children: [
                     _stat('—', 'Posts'),
-                    _stat('—', 'Friends'),
+                    GCFriendsCount(userId: profile.id, expanded: true),
                     _stat('—', 'Rank'),
                   ],
                 ),
