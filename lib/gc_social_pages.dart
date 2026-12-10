@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
@@ -611,6 +612,36 @@ class _GCConversationPageState extends State<GCConversationPage> {
     }
   }
 
+  Future<void> pickGif() async {
+    if (sending) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['gif'],
+        allowMultiple: false,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final file = result.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw StateError('Android could not read this GIF file.');
+      }
+      setState(() { sending = true; errorText = null; });
+      await GCSocialBackend.uploadMediaMessage(
+        conversationId: widget.conversation.id,
+        bytes: bytes,
+        extension: 'gif',
+        mimeType: 'image/gif',
+        type: GCMessageType.gif,
+      );
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'GIF could not be sent: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
   Future<void> send() async {
     final text = controller.text.trim();
     if (text.isEmpty || sending) return;
@@ -708,14 +739,18 @@ class _GCConversationPageState extends State<GCConversationPage> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
                 children: [
-                  PopupMenuButton<bool>(
+                  PopupMenuButton<String>(
                     tooltip: 'Attach media',
                     enabled: !sending,
                     icon: const Icon(Icons.add_circle_outline, color: Color(0xFFD8B4FE)),
-                    onSelected: (video) => pickMedia(video: video),
+                    onSelected: (kind) {
+                      if (kind == 'gif') { pickGif(); }
+                      else { pickMedia(video: kind == 'video'); }
+                    },
                     itemBuilder: (_) => const [
-                      PopupMenuItem(value: false, child: Text('Photo or GIF')),
-                      PopupMenuItem(value: true, child: Text('Video')),
+                      PopupMenuItem(value: 'photo', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.image_outlined), title: Text('Photo'))),
+                      PopupMenuItem(value: 'gif', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.gif_box_outlined), title: Text('GIF from device'))),
+                      PopupMenuItem(value: 'video', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.videocam_outlined), title: Text('Video'))),
                     ],
                   ),
                   Expanded(
