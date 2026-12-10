@@ -4081,15 +4081,3 @@ class PlaceholderPage extends StatelessWidget {
     );
   }
 }
-).hasMatch(initials);
-    return Center(
-      child: usable
-          ? Text(initials, style: TextStyle(
-              color: GCApp.lilac,
-              fontSize: size * .29,
-              fontWeight: FontWeight.w800,
-            ))
-          : Icon(Icons.person_outline_rounded, color: GCApp.lilac, size: size * .48),
-    );
-  }
-}
