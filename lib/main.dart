@@ -3091,9 +3091,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
           const SizedBox(height: 20),
           GCFriendActions(
             profile: value,
-            onOpenProfile: (profile) => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => PublicProfilePage(username: profile.username)),
-            ),
+            onOpenProfile: (_) => Navigator.of(context).pop(),
           ),
           const SizedBox(height: 24),
           const Divider(color: Colors.white12, height: 1),
