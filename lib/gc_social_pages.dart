@@ -32,6 +32,29 @@ String _safeSocialText(String? value) {
 }
 
 
+class GCFriendsCount extends StatelessWidget {
+  final String userId;
+  final bool expanded;
+  const GCFriendsCount({super.key, required this.userId, this.expanded = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final content = FutureBuilder<int>(
+      future: GCSocialBackend.fetchFriendCount(userId),
+      builder: (context, snapshot) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(snapshot.hasData ? snapshot.data.toString() : '—',
+              style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          const Text('Friends', style: TextStyle(color: Colors.white54, fontSize: 11)),
+        ],
+      ),
+    );
+    return expanded ? Expanded(child: content) : content;
+  }
+}
+
 class GCFriendActions extends StatefulWidget {
   final GCProfile profile;
   const GCFriendActions({super.key, required this.profile});
