@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_backend.dart';
@@ -55,6 +57,51 @@ class GCApp extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 enum _GateStage { configError, signedOut, loading, loadError, needsProfile, ready }
+
+
+/// Shared avatar renderer with initials fallback when no image is set or the
+/// remote image cannot be loaded.
+class _ProfileAvatar extends StatelessWidget {
+  final String? imageUrl;
+  final String initials;
+  final double size;
+
+  const _ProfileAvatar({
+    required this.imageUrl,
+    required this.initials,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: const Color(0xFF211B35),
+      child: imageUrl == null || imageUrl!.isEmpty
+          ? _fallback()
+          : ClipOval(
+              child: Image.network(
+                imageUrl!,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _fallback(),
+              ),
+            ),
+    );
+  }
+
+  Widget _fallback() => Center(
+        child: Text(
+          initials,
+          style: TextStyle(
+            color: GCApp.lilac,
+            fontSize: size * .29,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+}
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -2921,15 +2968,10 @@ class _UserSearchPageState extends State<UserSearchPage> {
           borderRadius: BorderRadius.circular(16),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            leading: CircleAvatar(
-              backgroundColor: GCApp.primary.withValues(alpha: .2),
-              backgroundImage: profile.avatarUrl == null
-                  ? null
-                  : NetworkImage(profile.avatarUrl!),
-              child: profile.avatarUrl == null
-                  ? Text(profile.initials,
-                      style: const TextStyle(color: GCApp.lilac, fontWeight: FontWeight.bold))
-                  : null,
+            leading: _ProfileAvatar(
+              imageUrl: profile.avatarUrl,
+              initials: profile.initials,
+              size: 44,
             ),
             title: Text(profile.fullName,
                 maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -3015,17 +3057,10 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: 48,
-            backgroundColor: GCApp.primary.withValues(alpha: .22),
-            backgroundImage: value.avatarUrl == null
-                ? null
-                : NetworkImage(value.avatarUrl!),
-            child: value.avatarUrl == null
-                ? Text(value.initials,
-                    style: const TextStyle(
-                        color: GCApp.lilac, fontSize: 25, fontWeight: FontWeight.w800))
-                : null,
+          _ProfileAvatar(
+            imageUrl: value.avatarUrl,
+            initials: value.initials,
+            size: 96,
           ),
           const SizedBox(height: 18),
           Text(value.fullName,
@@ -3488,17 +3523,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ],
                 ),
-                child: CircleAvatar(
-                  radius: 39,
-                  backgroundColor: const Color(0xFF211B35),
-                  child: Text(
-                    profile.initials,
-                    style: const TextStyle(
-                      color: GCApp.lilac,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                child: _ProfileAvatar(
+                  imageUrl: profile.avatarUrl,
+                  initials: profile.initials,
+                  size: 78,
                 ),
               ),
               const SizedBox(width: 20),
@@ -3668,6 +3696,10 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   late final TextEditingController nameController;
   late final TextEditingController usernameController;
   late final TextEditingController bioController;
+  final ImagePicker imagePicker = ImagePicker();
+  Uint8List? selectedAvatarBytes;
+  String? selectedAvatarExtension;
+  bool removeAvatarRequested = false;
   bool busy = false;
   String? errorText;
 
@@ -3687,6 +3719,37 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     super.dispose();
   }
 
+  Future<void> pickAvatar() async {
+    if (busy) return;
+    try {
+      final picked = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final extension = picked.name.contains('.')
+          ? picked.name.split('.').last.toLowerCase()
+          : 'jpg';
+      if (!mounted) return;
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        setState(() => errorText = 'Choose an image smaller than 5 MB.');
+        return;
+      }
+      setState(() {
+        selectedAvatarBytes = bytes;
+        selectedAvatarExtension = extension;
+        removeAvatarRequested = false;
+        errorText = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => errorText = 'GC could not open that image. Try another one.');
+    }
+  }
+
   Future<void> save() async {
     if (busy) return;
 
@@ -3703,9 +3766,10 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     }
 
     final current = widget.profile;
-    if (name == current.fullName &&
-        username == current.username &&
-        bio == current.bio) {
+    final textChanged = name != current.fullName ||
+        username != current.username || bio != current.bio;
+    final avatarChanged = selectedAvatarBytes != null || removeAvatarRequested;
+    if (!textChanged && !avatarChanged) {
       Navigator.pop(context);
       return;
     }
@@ -3716,12 +3780,24 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     });
 
     try {
-      final updated = await GCBackend.updateProfile(
-        userId: current.id,
-        username: username,
-        fullName: name,
-        bio: bio,
-      );
+      var updated = current;
+      if (textChanged) {
+        updated = await GCBackend.updateProfile(
+          userId: current.id,
+          username: username,
+          fullName: name,
+          bio: bio,
+        );
+      }
+      if (selectedAvatarBytes != null) {
+        updated = await GCBackend.uploadAvatar(
+          userId: current.id,
+          bytes: selectedAvatarBytes!,
+          extension: selectedAvatarExtension ?? 'jpg',
+        );
+      } else if (removeAvatarRequested) {
+        updated = await GCBackend.removeAvatar(current.id);
+      }
       if (!mounted) return;
       Navigator.pop(context, updated);
     } on GCException catch (error) {
@@ -3794,7 +3870,56 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                   'Your profile is how people recognise you on GC.',
                   style: TextStyle(color: Colors.white54, height: 1.45),
                 ),
-                const SizedBox(height: 30),
+                const SizedBox(height: 26),
+                Center(
+                  child: Column(
+                    children: [
+                      if (selectedAvatarBytes != null)
+                        ClipOval(
+                          child: Image.memory(
+                            selectedAvatarBytes!,
+                            width: 104,
+                            height: 104,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      else if (removeAvatarRequested)
+                        _ProfileAvatar(imageUrl: null, initials: widget.profile.initials, size: 104)
+                      else
+                        _ProfileAvatar(
+                          imageUrl: widget.profile.avatarUrl,
+                          initials: widget.profile.initials,
+                          size: 104,
+                        ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: busy ? null : pickAvatar,
+                            icon: const Icon(Icons.photo_library_outlined, size: 17),
+                            label: const Text('Change photo'),
+                          ),
+                          if (widget.profile.avatarUrl != null && !removeAvatarRequested)
+                            TextButton(
+                              onPressed: busy ? null : () => setState(() {
+                                selectedAvatarBytes = null;
+                                selectedAvatarExtension = null;
+                                removeAvatarRequested = true;
+                              }),
+                              child: const Text('Remove'),
+                            ),
+                        ],
+                      ),
+                      const Text(
+                        'JPG, PNG, WebP or HEIC · up to 5 MB',
+                        style: TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
                 TextField(
                   controller: nameController,
                   enabled: !busy,

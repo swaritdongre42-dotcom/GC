@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -251,6 +252,89 @@ class GCBackend {
       }
       return GCProfile.fromMap(row);
     });
+  }
+
+  /// Uploads a new avatar to the public GC avatar bucket and saves its URL.
+  /// The object path is scoped to the signed-in user's own UUID folder.
+  static Future<GCProfile> uploadAvatar({
+    required String userId,
+    required Uint8List bytes,
+    required String extension,
+  }) {
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(
+          GCErrorKind.notSignedIn,
+          'Please sign in again before changing your profile photo.',
+        );
+      }
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+        throw const GCException(
+          GCErrorKind.generic,
+          'Choose an image smaller than 5 MB.',
+        );
+      }
+
+      final normalizedExtension = extension.toLowerCase().replaceAll('.', '');
+      const mimeTypes = <String, String>{
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+        'heic': 'image/heic',
+        'heif': 'image/heif',
+      };
+      final contentType = mimeTypes[normalizedExtension];
+      if (contentType == null) {
+        throw const GCException(
+          GCErrorKind.generic,
+          'Choose a JPG, PNG, WebP or HEIC image.',
+        );
+      }
+
+      final path = '$userId/avatar-${DateTime.now().microsecondsSinceEpoch}.$normalizedExtension';
+      await _client.storage.from('gc-avatars').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: contentType,
+              cacheControl: '3600',
+              upsert: false,
+            ),
+          );
+      final publicUrl = _client.storage.from('gc-avatars').getPublicUrl(path);
+      return _saveAvatarUrl(userId, publicUrl);
+    });
+  }
+
+  /// Removes the current avatar URL from the profile. Old objects are left
+  /// untouched so a failed profile update can never destroy the current image.
+  static Future<GCProfile> removeAvatar(String userId) {
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(
+          GCErrorKind.notSignedIn,
+          'Please sign in again before changing your profile photo.',
+        );
+      }
+      return _saveAvatarUrl(userId, null);
+    });
+  }
+
+  static Future<GCProfile> _saveAvatarUrl(String userId, String? avatarUrl) async {
+    final row = await _client
+        .from('profiles')
+        .update({'avatar_url': avatarUrl})
+        .eq('id', userId)
+        .select(_profileColumns)
+        .maybeSingle();
+    if (row == null) {
+      throw const GCException(
+        GCErrorKind.profileMissing,
+        'Your profile could not be found. Restart GC and try again.',
+      );
+    }
+    return GCProfile.fromMap(row);
   }
 
   /// Searches public profiles by username or display name.
