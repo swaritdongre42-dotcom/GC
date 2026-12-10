@@ -15,7 +15,7 @@ create table if not exists public.gc_friend_requests (
     check (status in ('pending', 'accepted', 'declined', 'cancelled')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint gc_friend_requests_not_self check (sender_id <> receiver_id),
+  constraint gc_friend_requests_not_self check (sender_id <> receiver_id)
   -- Historical requests may be repeated after decline or cancellation.
 );
 
