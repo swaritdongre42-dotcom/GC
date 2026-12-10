@@ -1,6 +1,9 @@
 /// Supabase operations for GC's friend and direct-message features.
 library;
 
+import 'dart:math';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_social_models.dart';
@@ -12,7 +15,7 @@ class GCSocialBackend {
 
   static String get _userId {
     final id = _client.auth.currentUser?.id;
-    if (id == null) throw const AuthException('Please sign in to continue.');
+    if (id == null) throw AuthException('Please sign in to continue.');
     return id;
   }
 
@@ -135,6 +138,60 @@ class GCSocialBackend {
         .select()
         .single();
     return GCMessage.fromMap(row);
+  }
+
+  static Future<GCMessage> uploadMediaMessage({
+    required String conversationId,
+    required Uint8List bytes,
+    required String extension,
+    required String mimeType,
+    required GCMessageType type,
+  }) async {
+    if (type == GCMessageType.text) {
+      throw ArgumentError('Media upload requires an image, GIF or video type.');
+    }
+    if (bytes.isEmpty || bytes.length > 25 * 1024 * 1024) {
+      throw ArgumentError('Choose a media file smaller than 25 MB.');
+    }
+    const allowed = {
+      'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+      'video/mp4', 'video/webm', 'video/quicktime',
+    };
+    if (!allowed.contains(mimeType)) {
+      throw ArgumentError('This media format is not supported.');
+    }
+    final userId = _userId;
+    final suffix = Random.secure().nextInt(1 << 32).toRadixString(16);
+    final safeExtension = extension.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final path = '$conversationId/$userId/${DateTime.now().microsecondsSinceEpoch}_$suffix.$safeExtension';
+
+    await _client.storage.from('gc-chat-media').uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: mimeType, upsert: false),
+    );
+    try {
+      final row = await _client
+          .from('gc_messages')
+          .insert({
+            'conversation_id': conversationId,
+            'sender_id': userId,
+            'message_type': type.name,
+            'media_path': path,
+            'media_mime_type': mimeType,
+            'media_size_bytes': bytes.length,
+          })
+          .select()
+          .single();
+      return GCMessage.fromMap(row);
+    } catch (_) {
+      await _client.storage.from('gc-chat-media').remove([path]);
+      rethrow;
+    }
+  }
+
+  static Future<String> createMediaUrl(String path) {
+    return _client.storage.from('gc-chat-media').createSignedUrl(path, 3600);
   }
 
   static Stream<List<Map<String, dynamic>>> watchMessages(
