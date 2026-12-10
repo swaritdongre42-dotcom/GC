@@ -116,6 +116,13 @@ alter table public.gc_conversations enable row level security;
 alter table public.gc_conversation_members enable row level security;
 alter table public.gc_messages enable row level security;
 
+-- RLS policies do not grant SQL privileges; grant only the operations used by
+-- the client, then let the policies above/below restrict individual rows.
+grant select on public.gc_friend_requests to authenticated;
+grant select on public.gc_conversations to authenticated;
+grant select on public.gc_conversation_members to authenticated;
+grant select, insert on public.gc_messages to authenticated;
+
 drop policy if exists "GC participants read friend requests" on public.gc_friend_requests;
 create policy "GC participants read friend requests"
   on public.gc_friend_requests for select to authenticated
