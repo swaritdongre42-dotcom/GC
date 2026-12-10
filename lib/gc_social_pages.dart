@@ -392,7 +392,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                               child: person?.avatarUrl == null ? const Icon(Icons.person_outline) : null,
                             ),
                             title: Text(person?.fullName ?? 'Loading…', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text(person?.handle ?? ' ' , style: const TextStyle(color: Color(0xFFD8B4FE))),
+                            subtitle: Text(conversation.lastMessagePreview ?? person?.handle ?? ' ', style: const TextStyle(color: Colors.white60)),
                             trailing: const Icon(Icons.chevron_right, color: Colors.white38),
                             onTap: person == null ? null : () {
                               Navigator.of(context).push(MaterialPageRoute(
