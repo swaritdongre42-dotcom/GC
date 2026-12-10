@@ -221,7 +221,7 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
             FutureBuilder<List<GCFriendRequest>>(
               future: incoming,
               builder: (context, snapshot) => snapshot.hasError
-                  ? const Text('Could not load incoming requests.', style: TextStyle(color: Colors.white54))
+                  ? Text('Could not load incoming requests: ${snapshot.error}', style: const TextStyle(color: Colors.redAccent, fontSize: 12))
                   : requestList(snapshot.data ?? const [], received: true),
             ),
             const SizedBox(height: 28),
@@ -229,7 +229,7 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
             FutureBuilder<List<GCFriendRequest>>(
               future: outgoing,
               builder: (context, snapshot) => snapshot.hasError
-                  ? const Text('Could not load outgoing requests.', style: TextStyle(color: Colors.white54))
+                  ? Text('Could not load outgoing requests: ${snapshot.error}', style: const TextStyle(color: Colors.redAccent, fontSize: 12))
                   : requestList(snapshot.data ?? const [], received: false),
             ),
           ],
