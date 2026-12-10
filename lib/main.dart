@@ -3068,54 +3068,34 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Widget _publicProfileContent(GCProfile value) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [Color(0xFF292044), Color(0xFF11111D), Color(0xFF171525)],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 92),
+              const SizedBox(width: 28),
+              Expanded(
+                child: Center(
+                  child: GCFriendsCount(userId: value.id),
+                ),
               ),
-              border: Border.all(color: GCApp.lilac.withValues(alpha: .22)),
-            ),
-            child: Column(children: [
-              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 104),
-              const SizedBox(height: 18),
-              Text(value.fullName, textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 14),
-              GCFriendsCount(userId: value.id),
-            ]),
+            ],
           ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: .06))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('ABOUT', style: TextStyle(color: GCApp.lilac, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              Text(value.bio.isEmpty ? 'This user hasn’t added a bio yet.' : value.bio,
-                style: const TextStyle(color: Colors.white70, height: 1.55, fontSize: 14)),
-            ]),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: .06))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('CONNECTION', style: TextStyle(color: GCApp.lilac, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 14),
-              GCFriendActions(profile: value),
-            ]),
-          ),
+          const SizedBox(height: 20),
+          Text(value.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
+          if (value.bio.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
+          ],
+          const SizedBox(height: 20),
+          GCFriendActions(profile: value),
+          const SizedBox(height: 24),
+          const Divider(color: Colors.white12, height: 1),
         ],
       ),
     );
