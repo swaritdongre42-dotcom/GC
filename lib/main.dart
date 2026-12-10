@@ -3085,7 +3085,12 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
             Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
           ],
           const SizedBox(height: 20),
-          GCFriendActions(profile: value),
+          GCFriendActions(
+            profile: value,
+            onOpenProfile: (profile) => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => PublicProfilePage(username: profile.username)),
+            ),
+          ),
           const SizedBox(height: 24),
           const Divider(color: Colors.white12, height: 1),
         ],
