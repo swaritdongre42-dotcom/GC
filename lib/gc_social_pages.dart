@@ -680,7 +680,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.otherPerson.fullName, style: const TextStyle(fontSize: 16)),
+                Text(nickname?.isNotEmpty == true ? nickname! : widget.otherPerson.fullName, style: const TextStyle(fontSize: 16)),
                 Text(widget.otherPerson.handle, style: const TextStyle(fontSize: 11, color: Color(0xFFD8B4FE))),
               ],
             ),
