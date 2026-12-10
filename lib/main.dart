@@ -1310,10 +1310,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void openPublicProfile(GCProfile profile) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PublicProfilePage(username: profile.username),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      GCChatsPage(currentUserId: widget.profile.id, onOpenSearch: openUserSearch),
+      GCChatsPage(currentUserId: widget.profile.id, onOpenSearch: openUserSearch, onOpenProfile: openPublicProfile),
       HomeFeedPage(
         firstName: widget.profile.firstName,
         onOpenFriends: openFriends,
