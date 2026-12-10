@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 
+
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+
+import 'gc_backend.dart';
+import 'gc_profile.dart';
+import 'gc_social_backend.dart';
+import 'gc_social_models.dart';
+
 String _safeSocialText(String? value) {
   if (value == null || value.isEmpty) return '';
   final units = value.codeUnits;
@@ -22,13 +31,6 @@ String _safeSocialText(String? value) {
   return output.toString();
 }
 
-import 'package:image_picker/image_picker.dart';
-import 'package:video_player/video_player.dart';
-
-import 'gc_backend.dart';
-import 'gc_profile.dart';
-import 'gc_social_backend.dart';
-import 'gc_social_models.dart';
 
 class GCFriendActions extends StatefulWidget {
   final GCProfile profile;
@@ -107,8 +109,21 @@ class _GCFriendActionsState extends State<GCFriendActions> {
 
     return Column(
       children: [
-        if (status == 'accepted')
-          const Chip(avatar: Icon(Icons.check_circle, size: 18), label: Text('Friends'))
+        if (status == 'accepted') ...[
+          const Chip(avatar: Icon(Icons.check_circle, size: 18), label: Text('Friends')),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: busy ? null : () => act(() async {
+              final conversation = await GCSocialBackend.getOrCreateDirectConversation(widget.profile.id);
+              if (!mounted) return;
+              Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: widget.profile),
+              ));
+            }),
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: const Text('Message'),
+          ),
+        ]
         else if (isIncoming)
           Wrap(
             spacing: 10,
@@ -499,12 +514,13 @@ class _GCConversationPageState extends State<GCConversationPage> {
                 if (rows.isEmpty) {
                   return const Center(child: Text('You’re connected. Say hello.', style: TextStyle(color: Colors.white54)));
                 }
+                final displayRows = rows.reversed.toList(growable: false);
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  reverse: false,
-                  itemCount: rows.length,
+                  reverse: true,
+                  itemCount: displayRows.length,
                   itemBuilder: (context, index) {
-                    final message = GCMessage.fromMap(rows[index]);
+                    final message = GCMessage.fromMap(displayRows[index]);
                     final mine = message.senderId == currentId;
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
