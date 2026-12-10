@@ -1,4 +1,27 @@
 import 'package:flutter/material.dart';
+
+String _safeSocialText(String? value) {
+  if (value == null || value.isEmpty) return '';
+  final units = value.codeUnits;
+  final output = StringBuffer();
+  for (var i = 0; i < units.length; i++) {
+    final unit = units[i];
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 < units.length && units[i + 1] >= 0xDC00 && units[i + 1] <= 0xDFFF) {
+        output.writeCharCode(unit);
+        output.writeCharCode(units[++i]);
+      } else {
+        output.write('\uFFFD');
+      }
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      output.write('\uFFFD');
+    } else {
+      output.writeCharCode(unit);
+    }
+  }
+  return output.toString();
+}
+
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
@@ -171,8 +194,8 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
                 backgroundImage: person?.avatarUrl == null ? null : NetworkImage(person!.avatarUrl!),
                 child: person?.avatarUrl == null ? const Icon(Icons.person_outline) : null,
               ),
-              title: Text(person?.fullName ?? (snapshot.hasError ? 'Profile unavailable' : 'Loading profile…')),
-              subtitle: Text(person?.handle ?? ''),
+              title: Text(_safeSocialText(person?.fullName ?? (snapshot.hasError ? 'Profile unavailable' : 'Loading profile…'))),
+              subtitle: Text(_safeSocialText(person?.handle)),
               trailing: received
                   ? Wrap(
                       spacing: 4,
