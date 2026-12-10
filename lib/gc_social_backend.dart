@@ -86,15 +86,43 @@ class GCSocialBackend {
     );
   }
 
-  static Future<List<GCConversation>> fetchConversations() async {
+  static Future<int> fetchFriendCount(String userId) async {
     final rows = await _client
+        .from('gc_friend_requests')
+        .select('id')
+        .eq('status', 'accepted')
+        .or('sender_id.eq.$userId,receiver_id.eq.$userId');
+    return rows.length;
+  }
+
+  static Future<GCConversation> getOrCreateDirectConversation(String targetUserId) async {
+    final row = await _client.rpc(
+      'gc_get_or_create_direct_conversation',
+      params: {'target_user': targetUserId},
+    );
+    return GCConversation.fromMap(Map<String, dynamic>.from(row as Map));
+  }
+
+  static Future<List<GCConversation>> fetchConversations() async {
+    final memberships = await _client
         .from('gc_conversation_members')
         .select('conversation:gc_conversations!inner(id,user_low,user_high,created_at)')
         .eq('user_id', _userId);
-    return rows
-        .map((row) => GCConversation.fromMap(
-              Map<String, dynamic>.from(row['conversation'] as Map),
-            ))
+    final conversations = memberships
+        .map((row) => Map<String, dynamic>.from(row['conversation'] as Map))
+        .toList(growable: false);
+    if (conversations.isEmpty) return const [];
+    final ids = conversations.map((row) => row['id'] as String).toList();
+    final messageRows = await _client
+        .from('gc_messages')
+        .select('conversation_id')
+        .inFilter('conversation_id', ids);
+    final activeIds = messageRows
+        .map((row) => row['conversation_id'] as String)
+        .toSet();
+    return conversations
+        .where((row) => activeIds.contains(row['id']))
+        .map(GCConversation.fromMap)
         .toList(growable: false);
   }
 
