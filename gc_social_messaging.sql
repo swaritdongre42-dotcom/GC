@@ -16,7 +16,7 @@ create table if not exists public.gc_friend_requests (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint gc_friend_requests_not_self check (sender_id <> receiver_id),
-  constraint gc_friend_requests_sender_receiver_unique unique (sender_id, receiver_id)
+  -- Historical requests may be repeated after decline or cancellation.
 );
 
 -- Only one active request or friendship can exist for a pair, regardless of direction.
@@ -306,7 +306,7 @@ commit;
 -- Enable Realtime for messages (safe to run if already included).
 do $$
 begin
-  alter publication supabase_realtime add table public.gc_messages;
+  execute 'alter publication supabase_realtime add table public.gc_messages';
 exception
   when duplicate_object then null;
   when undefined_object then null;
