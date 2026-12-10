@@ -235,3 +235,255 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
     );
   }
 }
+
+
+class GCChatsPage extends StatefulWidget {
+  final String currentUserId;
+  const GCChatsPage({super.key, required this.currentUserId});
+
+  @override
+  State<GCChatsPage> createState() => _GCChatsPageState();
+}
+
+class _GCChatsPageState extends State<GCChatsPage> {
+  late Future<List<GCConversation>> conversations;
+
+  @override
+  void initState() {
+    super.initState();
+    conversations = GCSocialBackend.fetchConversations();
+  }
+
+  Future<void> reload() async {
+    setState(() => conversations = GCSocialBackend.fetchConversations());
+    await conversations;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
+            child: Text('Messages', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: reload,
+              child: FutureBuilder<List<GCConversation>>(
+                future: conversations,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator(color: Color(0xFFD8B4FE)));
+                  }
+                  if (snapshot.hasError) {
+                    return ListView(children: const [
+                      SizedBox(height: 120),
+                      Center(child: Text('Could not load conversations. Pull to retry.', style: TextStyle(color: Colors.white54))),
+                    ]);
+                  }
+                  final items = snapshot.data ?? const [];
+                  if (items.isEmpty) {
+                    return ListView(children: const [
+                      SizedBox(height: 120),
+                      Center(child: Icon(Icons.forum_outlined, size: 48, color: Color(0xFFD8B4FE))),
+                      SizedBox(height: 14),
+                      Center(child: Text('No conversations yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                      Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text('Send a friend request and start a conversation after it is accepted.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.5)),
+                      ),
+                    ]);
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1, color: Colors.white10),
+                    itemBuilder: (context, index) {
+                      final conversation = items[index];
+                      final otherId = conversation.otherUserId(widget.currentUserId);
+                      return FutureBuilder<GCProfile?>(
+                        future: GCBackend.fetchProfile(otherId),
+                        builder: (context, personSnapshot) {
+                          final person = personSnapshot.data;
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: person?.avatarUrl == null ? null : NetworkImage(person!.avatarUrl!),
+                              child: person?.avatarUrl == null ? const Icon(Icons.person_outline) : null,
+                            ),
+                            title: Text(person?.fullName ?? 'Loading…', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text(person?.handle ?? ' ' , style: const TextStyle(color: Color(0xFFD8B4FE))),
+                            trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+                            onTap: person == null ? null : () {
+                              Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: person),
+                              ));
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class GCConversationPage extends StatefulWidget {
+  final GCConversation conversation;
+  final GCProfile otherPerson;
+  const GCConversationPage({super.key, required this.conversation, required this.otherPerson});
+
+  @override
+  State<GCConversationPage> createState() => _GCConversationPageState();
+}
+
+class _GCConversationPageState extends State<GCConversationPage> {
+  final controller = TextEditingController();
+  bool sending = false;
+  String? errorText;
+  late final Stream<List<Map<String, dynamic>>> messages;
+
+  @override
+  void initState() {
+    super.initState();
+    messages = GCSocialBackend.watchMessages(widget.conversation.id);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> send() async {
+    final text = controller.text.trim();
+    if (text.isEmpty || sending) return;
+    setState(() {
+      sending = true;
+      errorText = null;
+    });
+    try {
+      await GCSocialBackend.sendTextMessage(
+        conversationId: widget.conversation.id,
+        text: text,
+      );
+      controller.clear();
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Message could not be sent. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentId = GCBackend.currentUser?.id;
+    return Scaffold(
+      backgroundColor: const Color(0xFF090912),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF090912),
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundImage: widget.otherPerson.avatarUrl == null ? null : NetworkImage(widget.otherPerson.avatarUrl!),
+              child: widget.otherPerson.avatarUrl == null ? const Icon(Icons.person_outline, size: 18) : null,
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.otherPerson.fullName, style: const TextStyle(fontSize: 16)),
+                Text(widget.otherPerson.handle, style: const TextStyle(fontSize: 11, color: Color(0xFFD8B4FE))),
+              ],
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<List<Map<String, dynamic>>>(
+              stream: messages,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text('Could not load messages.', style: TextStyle(color: Colors.white54)));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator(color: Color(0xFFD8B4FE)));
+                }
+                final rows = snapshot.data!;
+                if (rows.isEmpty) {
+                  return const Center(child: Text('You’re connected. Say hello.', style: TextStyle(color: Colors.white54)));
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  reverse: false,
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) {
+                    final message = GCMessage.fromMap(rows[index]);
+                    final mine = message.senderId == currentId;
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
+                        margin: const EdgeInsets.only(bottom: 9),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: mine ? const Color(0xFF6038A8) : const Color(0xFF201E30),
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                        child: Text(message.body ?? '', style: const TextStyle(color: Colors.white, height: 1.35)),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          if (errorText != null)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 5,
+                      textCapitalization: TextCapitalization.sentences,
+                      onSubmitted: (_) => send(),
+                      decoration: InputDecoration(
+                        hintText: 'Message…',
+                        filled: true,
+                        fillColor: const Color(0xFF201E30),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: sending ? null : send,
+                    icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
