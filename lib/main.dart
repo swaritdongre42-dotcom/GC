@@ -1313,7 +1313,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      ChatsPage(chats: chats, onChatTap: openChat),
+      GCChatsPage(currentUserId: widget.profile.id),
       HomeFeedPage(
         firstName: widget.profile.firstName,
         onOpenFriends: openFriends,
