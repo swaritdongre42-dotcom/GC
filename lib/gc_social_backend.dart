@@ -36,6 +36,26 @@ class GCSocialBackend {
     return rows.map(GCFriendRequest.fromMap).toList(growable: false);
   }
 
+  static Future<Map<String, dynamic>?> fetchRelationship(String targetUserId) async {
+    final rows = await _client
+        .from('gc_friend_requests')
+        .select()
+        .or('and(sender_id.eq.$_userId,receiver_id.eq.$targetUserId),and(sender_id.eq.$targetUserId,receiver_id.eq.$_userId)')
+        .order('created_at', ascending: false)
+        .limit(1);
+    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+  }
+
+  static Future<List<GCFriendRequest>> fetchAcceptedFriendships() async {
+    final rows = await _client
+        .from('gc_friend_requests')
+        .select()
+        .eq('status', 'accepted')
+        .or('sender_id.eq.$_userId,receiver_id.eq.$_userId')
+        .order('updated_at', ascending: false);
+    return rows.map(GCFriendRequest.fromMap).toList(growable: false);
+  }
+
   static Future<void> sendFriendRequest(String targetUserId) async {
     await _client.rpc(
       'gc_send_friend_request',
