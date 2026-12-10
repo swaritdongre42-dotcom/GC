@@ -751,7 +751,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     },
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'photo', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.image_outlined), title: Text('Photo'))),
-                      PopupMenuItem(value: 'gif', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.gif_box_outlined), title: Text('GIF from device'))),
+                      PopupMenuItem(value: 'gif', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.gif), title: Text('GIF from device'))),
                       PopupMenuItem(value: 'video', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.videocam_outlined), title: Text('Video'))),
                     ],
                   ),
