@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_backend.dart';
 import 'gc_profile.dart';
+import 'gc_social_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1297,9 +1298,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void openFriends() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
-      appBar: const _SimpleAppBar(title: 'Friends'), body: const FriendsPage(),
-    )));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const GCFriendRequestsPage()));
   }
 
   void openUserSearch() {
@@ -3075,6 +3074,8 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70, height: 1.5)),
           ],
+          const SizedBox(height: 24),
+          GCFriendActions(profile: value),
         ],
       ),
     );
