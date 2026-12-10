@@ -56,7 +56,8 @@ class GCFriendsCount extends StatelessWidget {
 
 class GCFriendActions extends StatefulWidget {
   final GCProfile profile;
-  const GCFriendActions({super.key, required this.profile});
+  final ValueChanged<GCProfile>? onOpenProfile;
+  const GCFriendActions({super.key, required this.profile, this.onOpenProfile});
 
   @override
   State<GCFriendActions> createState() => _GCFriendActionsState();
@@ -139,7 +140,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
               final conversation = await GCSocialBackend.getOrCreateDirectConversation(widget.profile.id);
               if (!mounted) return;
               Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: widget.profile),
+                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: widget.profile, onOpenProfile: widget.onOpenProfile ?? (_) {}),
               ));
             }),
             icon: const Icon(Icons.chat_bubble_outline),
@@ -532,8 +533,9 @@ class _GCConversationPageState extends State<GCConversationPage> {
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
             Text(widget.otherPerson.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
             const SizedBox(height: 18),
-            ListTile(leading: const Icon(Icons.person_outline), title: const Text('View profile'),
-              onTap: () { Navigator.pop(sheetContext); widget.onOpenProfile(widget.otherPerson); }),
+            if (widget.onOpenProfile != null)
+              ListTile(leading: const Icon(Icons.person_outline), title: const Text('View profile'),
+                onTap: () { Navigator.pop(sheetContext); widget.onOpenProfile!(widget.otherPerson); }),
             ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Change nickname'),
               subtitle: Text(nickname ?? 'Set a name visible only to you'),
               onTap: () { Navigator.pop(sheetContext); _editNickname(); }),
