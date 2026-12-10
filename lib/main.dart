@@ -1281,6 +1281,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int selectedIndex = 1;
+  int chatsRefreshVersion = 0;
 
   final List<Map<String, dynamic>> chats = const [];
 
@@ -1314,7 +1315,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      GCChatsPage(currentUserId: widget.profile.id, onOpenSearch: openUserSearch, onOpenProfile: openPublicProfile),
+      GCChatsPage(key: ValueKey(chatsRefreshVersion), currentUserId: widget.profile.id, onOpenSearch: openUserSearch, onOpenProfile: openPublicProfile),
       HomeFeedPage(
         firstName: widget.profile.firstName,
         onOpenFriends: openFriends,
@@ -1337,7 +1338,10 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: const Color(0xFF080914),
         indicatorColor: GCApp.primary.withValues(alpha: 0.16),
         selectedIndex: selectedIndex,
-        onDestinationSelected: (index) => setState(() => selectedIndex = index),
+        onDestinationSelected: (index) => setState(() {
+          selectedIndex = index;
+          if (index == 0) chatsRefreshVersion++;
+        }),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble, color: GCApp.lilac), label: 'Chats'),
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded, color: GCApp.lilac), label: 'Home'),
