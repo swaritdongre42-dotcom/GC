@@ -1313,7 +1313,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      GCChatsPage(currentUserId: widget.profile.id),
+      GCChatsPage(currentUserId: widget.profile.id, onOpenSearch: openUserSearch),
       HomeFeedPage(
         firstName: widget.profile.firstName,
         onOpenFriends: openFriends,
@@ -3080,6 +3080,8 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                   style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
               Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 14),
+              GCFriendsCount(userId: value.id),
             ]),
           ),
           const SizedBox(height: 18),
@@ -3564,7 +3566,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Row(
                   children: [
                     _stat('—', 'Posts'),
-                    _stat('—', 'Friends'),
+                    GCFriendsCount(userId: profile.id, expanded: true),
                     _stat('—', 'Rank'),
                   ],
                 ),
