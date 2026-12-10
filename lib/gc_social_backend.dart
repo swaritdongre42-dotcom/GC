@@ -138,20 +138,43 @@ class GCSocialBackend {
         .eq('user_id', _userId);
     final conversations = memberships
         .map((row) => Map<String, dynamic>.from(row['conversation'] as Map))
-        .toList(growable: false);
+        .toList(growable: true);
     if (conversations.isEmpty) return const [];
+
     final ids = conversations.map((row) => row['id'] as String).toList();
     final messageRows = await _client
         .from('gc_messages')
-        .select('conversation_id')
-        .inFilter('conversation_id', ids);
-    final activeIds = messageRows
-        .map((row) => row['conversation_id'] as String)
-        .toSet();
-    return conversations
-        .where((row) => activeIds.contains(row['id']))
-        .map(GCConversation.fromMap)
-        .toList(growable: false);
+        .select('conversation_id,body,message_type,created_at')
+        .inFilter('conversation_id', ids)
+        .order('created_at', ascending: false);
+
+    final latestByConversation = <String, Map<String, dynamic>>{};
+    for (final message in messageRows) {
+      final id = message['conversation_id'] as String;
+      latestByConversation.putIfAbsent(id, () => Map<String, dynamic>.from(message));
+    }
+
+    final active = <GCConversation>[];
+    for (final row in conversations) {
+      final latest = latestByConversation[row['id'] as String];
+      if (latest == null) continue;
+      final type = latest['message_type'] as String? ?? 'text';
+      final body = latest['body'] as String?;
+      final preview = switch (type) {
+        'image' => 'Photo',
+        'gif' => 'GIF',
+        'video' => 'Video',
+        _ => body ?? 'Message',
+      };
+      active.add(GCConversation.fromMap({
+        ...row,
+        'last_message_preview': preview,
+        'last_message_at': latest['created_at'],
+      }));
+    }
+    active.sort((a, b) =>
+        (b.lastMessageAt ?? b.createdAt).compareTo(a.lastMessageAt ?? a.createdAt));
+    return active;
   }
 
   static Future<List<GCMessage>> fetchMessages(
