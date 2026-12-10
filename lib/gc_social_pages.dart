@@ -703,6 +703,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
           ],
         ),
       ),
+      ),
       body: Column(
         children: [
           Expanded(
