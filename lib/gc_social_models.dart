@@ -40,12 +40,16 @@ class GCConversation {
   final String userLow;
   final String userHigh;
   final DateTime createdAt;
+  final String? lastMessagePreview;
+  final DateTime? lastMessageAt;
 
   const GCConversation({
     required this.id,
     required this.userLow,
     required this.userHigh,
     required this.createdAt,
+    this.lastMessagePreview,
+    this.lastMessageAt,
   });
 
   factory GCConversation.fromMap(Map<String, dynamic> map) {
@@ -54,6 +58,8 @@ class GCConversation {
       userLow: map['user_low'] as String,
       userHigh: map['user_high'] as String,
       createdAt: _date(map['created_at']),
+      lastMessagePreview: map['last_message_preview'] as String?,
+      lastMessageAt: map['last_message_at'] == null ? null : _date(map['last_message_at']),
     );
   }
 
