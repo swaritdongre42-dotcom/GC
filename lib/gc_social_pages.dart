@@ -302,7 +302,8 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
 class GCChatsPage extends StatefulWidget {
   final String currentUserId;
   final VoidCallback onOpenSearch;
-  const GCChatsPage({super.key, required this.currentUserId, required this.onOpenSearch});
+  final ValueChanged<GCProfile> onOpenProfile;
+  const GCChatsPage({super.key, required this.currentUserId, required this.onOpenSearch, required this.onOpenProfile});
 
   @override
   State<GCChatsPage> createState() => _GCChatsPageState();
@@ -394,7 +395,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                             trailing: const Icon(Icons.chevron_right, color: Colors.white38),
                             onTap: person == null ? null : () {
                               Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: person),
+                                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: person, onOpenProfile: widget.onOpenProfile),
                               ));
                             },
                           );
@@ -415,7 +416,8 @@ class _GCChatsPageState extends State<GCChatsPage> {
 class GCConversationPage extends StatefulWidget {
   final GCConversation conversation;
   final GCProfile otherPerson;
-  const GCConversationPage({super.key, required this.conversation, required this.otherPerson});
+  final ValueChanged<GCProfile> onOpenProfile;
+  const GCConversationPage({super.key, required this.conversation, required this.otherPerson, required this.onOpenProfile});
 
   @override
   State<GCConversationPage> createState() => _GCConversationPageState();
@@ -425,12 +427,137 @@ class _GCConversationPageState extends State<GCConversationPage> {
   final controller = TextEditingController();
   bool sending = false;
   String? errorText;
+  String? nickname;
+  String chatTheme = 'default';
   late final Stream<List<Map<String, dynamic>>> messages;
 
   @override
   void initState() {
     super.initState();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final values = await GCSocialBackend.fetchConversationPreferences(widget.conversation.id);
+      if (!mounted || values == null) return;
+      setState(() {
+        nickname = values['nickname'] as String?;
+        chatTheme = values['theme'] as String? ?? 'default';
+      });
+    } catch (_) {
+      // Chat remains usable if preferences are temporarily unavailable.
+    }
+  }
+
+  Future<void> _saveNickname(String value) async {
+    await GCSocialBackend.saveConversationPreferences(
+      conversationId: widget.conversation.id,
+      nickname: value,
+    );
+    if (mounted) setState(() => nickname = value.trim().isEmpty ? null : value.trim());
+  }
+
+  Future<void> _saveTheme(String value) async {
+    await GCSocialBackend.saveConversationPreferences(
+      conversationId: widget.conversation.id,
+      theme: value,
+    );
+    if (mounted) setState(() => chatTheme = value);
+  }
+
+  Color get _backgroundColor => switch (chatTheme) {
+    'violet' => const Color(0xFF100B1C),
+    'midnight' => const Color(0xFF050B14),
+    'rose' => const Color(0xFF160C15),
+    _ => const Color(0xFF090912),
+  };
+
+  Color get _outgoingColor => switch (chatTheme) {
+    'violet' => const Color(0xFF7545C6),
+    'midnight' => const Color(0xFF245C8A),
+    'rose' => const Color(0xFF9C477B),
+    _ => const Color(0xFF6038A8),
+  };
+
+  Color get _incomingColor => switch (chatTheme) {
+    'violet' => const Color(0xFF271B3D),
+    'midnight' => const Color(0xFF141D2C),
+    'rose' => const Color(0xFF2C1B2A),
+    _ => const Color(0xFF201E30),
+  };
+
+  Future<void> _editNickname() async {
+    final field = TextEditingController(text: nickname ?? '');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF201E30),
+        title: const Text('Set nickname'),
+        content: TextField(controller: field, maxLength: 40, autofocus: true,
+          decoration: const InputDecoration(hintText: 'Nickname for this chat')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, field.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    field.dispose();
+    if (value == null) return;
+    try {
+      await _saveNickname(value);
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Could not save nickname: $e');
+    }
+  }
+
+  Future<void> _showConversationDetails() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF171525),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+            const SizedBox(height: 20),
+            CircleAvatar(radius: 34,
+              backgroundImage: widget.otherPerson.avatarUrl == null ? null : NetworkImage(widget.otherPerson.avatarUrl!),
+              child: widget.otherPerson.avatarUrl == null ? const Icon(Icons.person_outline, size: 30) : null),
+            const SizedBox(height: 10),
+            Text(nickname?.isNotEmpty == true ? nickname! : widget.otherPerson.fullName,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+            Text(widget.otherPerson.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
+            const SizedBox(height: 18),
+            ListTile(leading: const Icon(Icons.person_outline), title: const Text('View profile'),
+              onTap: () { Navigator.pop(sheetContext); widget.onOpenProfile(widget.otherPerson); }),
+            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Change nickname'),
+              subtitle: Text(nickname ?? 'Set a name visible only to you'),
+              onTap: () { Navigator.pop(sheetContext); _editNickname(); }),
+            ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('Chat theme'),
+              subtitle: Text(chatTheme[0].toUpperCase() + chatTheme.substring(1)),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                final selected = await showModalBottomSheet<String>(
+                  context: context, backgroundColor: const Color(0xFF171525),
+                  builder: (themeContext) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Padding(padding: EdgeInsets.all(18), child: Text('Choose chat theme', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                    for (final option in const ['default', 'violet', 'midnight', 'rose'])
+                      ListTile(title: Text(option[0].toUpperCase() + option.substring(1)), trailing: chatTheme == option ? const Icon(Icons.check, color: Color(0xFFD8B4FE)) : null,
+                        onTap: () => Navigator.pop(themeContext, option)),
+                  ])),
+                );
+                if (selected != null) {
+                  try { await _saveTheme(selected); }
+                  catch (e) { if (mounted) setState(() => errorText = 'Could not save chat theme: $e'); }
+                }
+              }),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
@@ -508,10 +635,10 @@ class _GCConversationPageState extends State<GCConversationPage> {
   Widget build(BuildContext context) {
     final currentId = GCBackend.currentUser?.id;
     return Scaffold(
-      backgroundColor: const Color(0xFF090912),
+      backgroundColor: _backgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF090912),
-        title: Row(
+        backgroundColor: _backgroundColor,
+        title: InkWell(onTap: _showConversationDetails, borderRadius: BorderRadius.circular(14), child: Row(
           children: [
             CircleAvatar(
               radius: 18,
@@ -560,7 +687,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                         margin: const EdgeInsets.only(bottom: 9),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: mine ? const Color(0xFF6038A8) : const Color(0xFF201E30),
+                          color: mine ? _outgoingColor : _incomingColor,
                           borderRadius: BorderRadius.circular(17),
                         ),
                         child: message.isMedia
