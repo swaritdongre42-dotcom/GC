@@ -75,25 +75,39 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final url = imageUrl;
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: const Color(0xFF211B35),
-      child: imageUrl == null || imageUrl!.isEmpty
+      child: url == null || url.isEmpty
           ? _fallback()
           : ClipOval(
               child: Image.network(
-                imageUrl!,
+                url,
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _fallback(),
+                errorBuilder: (context, error, stackTrace) => _fallback(),
               ),
             ),
     );
   }
 
   Widget _fallback() {
-    final usable = RegExp(r'^[A-Za-z0-9]{1,2}
+    // Convert malformed surrogate sequences to safe replacement runes before
+    // passing user-controlled initials to Flutter's text painter.
+    final safeInitials = String.fromCharCodes(initials.runes);
+    return Center(
+      child: Text(
+        safeInitials,
+        style: TextStyle(
+          color: GCApp.lilac,
+          fontSize: size * .29,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
 }
 
 class AuthGate extends StatefulWidget {
