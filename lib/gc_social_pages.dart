@@ -369,7 +369,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                       Center(child: Text('No conversations yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
                       Padding(
                         padding: EdgeInsets.all(24),
-                        child: Text('Search for a friend's GC ID or username to open their profile and start a message. A chat appears here after your first message is sent.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.5)),
+                        child: Text("Search for a friend's GC ID or username to open their profile and start a message. A chat appears here after your first message is sent.", textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.5)),
                       ),
                     ]);
                   }
