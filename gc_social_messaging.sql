@@ -100,13 +100,15 @@ stable
 security definer
 set search_path = public
 as $$
-  select exists (
-    select 1
-    from public.gc_friend_requests f
-    where f.status = 'accepted'
-      and ((f.sender_id = user_a and f.receiver_id = user_b)
-        or (f.sender_id = user_b and f.receiver_id = user_a))
-  );
+  select
+    (user_a = auth.uid() or user_b = auth.uid())
+    and exists (
+      select 1
+      from public.gc_friend_requests f
+      where f.status = 'accepted'
+        and ((f.sender_id = user_a and f.receiver_id = user_b)
+          or (f.sender_id = user_b and f.receiver_id = user_a))
+    );
 $$;
 
 alter table public.gc_friend_requests enable row level security;
@@ -284,7 +286,9 @@ create policy "GC conversation members read chat media"
   on storage.objects for select to authenticated
   using (
     bucket_id = 'gc-chat-media'
-    and public.gc_is_conversation_member((storage.foldername(name))[1]::uuid)
+    and case
+      when (storage.foldername(name))[1] ~*
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
   );
 
 drop policy if exists "GC conversation members upload chat media" on storage.objects;
@@ -294,6 +298,61 @@ create policy "GC conversation members upload chat media"
     bucket_id = 'gc-chat-media'
     and (storage.foldername(name))[2] = auth.uid()::text
     and public.gc_is_conversation_member((storage.foldername(name))[1]::uuid)
+    and exists (
+      select 1 from public.gc_conversations c
+      where c.id = (storage.foldername(name))[1]::uuid
+        and public.gc_are_friends(c.user_low, c.user_high)
+    )
+  );
+
+commit;
+
+-- Enable Realtime for messages (safe to run if already included).
+do $$
+begin
+  execute 'alter publication supabase_realtime add table public.gc_messages';
+exception
+  when duplicate_object then null;
+  when undefined_object then null;
+end;
+$$;
+
+      then public.gc_is_conversation_member((storage.foldername(name))[1]::uuid)
+      else false
+    end
+  );
+
+drop policy if exists "GC conversation members upload chat media" on storage.objects;
+create policy "GC conversation members upload chat media"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'gc-chat-media'
+    and (storage.foldername(name))[2] = auth.uid()::text
+    and case
+      when (storage.foldername(name))[1] ~*
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    and exists (
+      select 1 from public.gc_conversations c
+      where c.id = (storage.foldername(name))[1]::uuid
+        and public.gc_are_friends(c.user_low, c.user_high)
+    )
+  );
+
+commit;
+
+-- Enable Realtime for messages (safe to run if already included).
+do $$
+begin
+  execute 'alter publication supabase_realtime add table public.gc_messages';
+exception
+  when duplicate_object then null;
+  when undefined_object then null;
+end;
+$$;
+
+      then public.gc_is_conversation_member((storage.foldername(name))[1]::uuid)
+      else false
+    end
     and exists (
       select 1 from public.gc_conversations c
       where c.id = (storage.foldername(name))[1]::uuid
