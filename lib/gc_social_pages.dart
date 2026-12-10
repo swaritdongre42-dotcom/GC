@@ -29,6 +29,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
 
   Future<void> refresh() async {
     try {
+      if (!GCBackend.isReady) throw StateError('Backend is not initialized.');
       final result = await GCSocialBackend.fetchRelationship(widget.profile.id);
       if (!mounted) return;
       setState(() {
@@ -253,11 +254,15 @@ class _GCChatsPageState extends State<GCChatsPage> {
   @override
   void initState() {
     super.initState();
-    conversations = GCSocialBackend.fetchConversations();
+    conversations = GCBackend.isReady
+        ? GCSocialBackend.fetchConversations()
+        : Future.value(<GCConversation>[]);
   }
 
   Future<void> reload() async {
-    setState(() => conversations = GCSocialBackend.fetchConversations());
+    setState(() => conversations = GCBackend.isReady
+        ? GCSocialBackend.fetchConversations()
+        : Future.value(<GCConversation>[]));
     await conversations;
   }
 
