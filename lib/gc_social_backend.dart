@@ -103,6 +103,34 @@ class GCSocialBackend {
     return GCConversation.fromMap(Map<String, dynamic>.from(row as Map));
   }
 
+  static Future<Map<String, dynamic>?> fetchConversationPreferences(String conversationId) async {
+    final row = await _client
+        .from('gc_conversation_preferences')
+        .select('nickname,theme')
+        .eq('conversation_id', conversationId)
+        .eq('user_id', _userId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  static Future<void> saveConversationPreferences({
+    required String conversationId,
+    String? nickname,
+    String? theme,
+  }) async {
+    final values = <String, dynamic>{
+      'conversation_id': conversationId,
+      'user_id': _userId,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (nickname != null) values['nickname'] = nickname.trim().isEmpty ? null : nickname.trim();
+    if (theme != null) values['theme'] = theme;
+    await _client.from('gc_conversation_preferences').upsert(
+      values,
+      onConflict: 'conversation_id,user_id',
+    );
+  }
+
   static Future<List<GCConversation>> fetchConversations() async {
     final memberships = await _client
         .from('gc_conversation_members')
