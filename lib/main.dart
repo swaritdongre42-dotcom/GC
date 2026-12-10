@@ -2887,7 +2887,7 @@ class _UserSearchPageState extends State<UserSearchPage> {
                   if (value.trim().length < 2) search(value);
                 },
                 decoration: InputDecoration(
-                  hintText: 'Search username or name',
+                  hintText: 'Search GC ID (@username) or name',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: IconButton(
                     tooltip: 'Search',
