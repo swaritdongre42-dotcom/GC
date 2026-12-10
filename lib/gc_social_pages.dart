@@ -89,7 +89,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = 'Could not load friendship status. Please try again.';
+        error = 'Could not load friendship status: $e';
       });
     }
   }
@@ -207,8 +207,15 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
   Future<GCProfile?> profileFor(String id) => GCBackend.fetchProfile(id);
 
   Future<void> respond(GCFriendRequest request, bool accept) async {
-    await GCSocialBackend.respondToFriendRequest(requestId: request.id, accept: accept);
-    await refresh();
+    try {
+      await GCSocialBackend.respondToFriendRequest(requestId: request.id, accept: accept);
+      await refresh();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update friend request: $e')),
+      );
+    }
   }
 
   Widget requestList(List<GCFriendRequest> requests, {required bool received}) {
@@ -253,8 +260,15 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
                   : IconButton(
                       tooltip: 'Cancel request',
                       onPressed: () async {
-                        await GCSocialBackend.cancelFriendRequest(request.id);
-                        await refresh();
+                        try {
+                          await GCSocialBackend.cancelFriendRequest(request.id);
+                          await refresh();
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not cancel request: $e')),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.close_rounded),
                     ),
