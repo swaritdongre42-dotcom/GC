@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 
 import 'gc_backend.dart';
 import 'gc_profile.dart';
@@ -363,6 +365,51 @@ class _GCConversationPageState extends State<GCConversationPage> {
     super.dispose();
   }
 
+  Future<void> pickMedia({required bool video}) async {
+    if (sending) return;
+    final picker = ImagePicker();
+    final file = video
+        ? await picker.pickVideo(source: ImageSource.gallery)
+        : await picker.pickImage(source: ImageSource.gallery);
+    if (file == null || !mounted) return;
+    final extension = file.name.contains('.')
+        ? file.name.split('.').last.toLowerCase()
+        : (video ? 'mp4' : 'jpg');
+    final mime = switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'mp4' => 'video/mp4',
+      'mov' => 'video/quicktime',
+      'webm' => 'video/webm',
+      _ => '',
+    };
+    final type = video
+        ? GCMessageType.video
+        : extension == 'gif'
+            ? GCMessageType.gif
+            : GCMessageType.image;
+    setState(() {
+      sending = true;
+      errorText = null;
+    });
+    try {
+      final bytes = await file.readAsBytes();
+      await GCSocialBackend.uploadMediaMessage(
+        conversationId: widget.conversation.id,
+        bytes: bytes,
+        extension: extension,
+        mimeType: mime,
+        type: type,
+      );
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Media could not be sent. Check that it is a supported file under 25 MB.');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
   Future<void> send() async {
     final text = controller.text.trim();
     if (text.isEmpty || sending) return;
@@ -441,7 +488,9 @@ class _GCConversationPageState extends State<GCConversationPage> {
                           color: mine ? const Color(0xFF6038A8) : const Color(0xFF201E30),
                           borderRadius: BorderRadius.circular(17),
                         ),
-                        child: Text(message.body ?? '', style: const TextStyle(color: Colors.white, height: 1.35)),
+                        child: message.isMedia
+                            ? _GCMediaMessage(message: message)
+                            : Text(message.body ?? '', style: const TextStyle(color: Colors.white, height: 1.35)),
                       ),
                     );
                   },
@@ -457,6 +506,16 @@ class _GCConversationPageState extends State<GCConversationPage> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
                 children: [
+                  PopupMenuButton<bool>(
+                    tooltip: 'Attach media',
+                    enabled: !sending,
+                    icon: const Icon(Icons.add_circle_outline, color: Color(0xFFD8B4FE)),
+                    onSelected: (video) => pickMedia(video: video),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: false, child: Text('Photo or GIF')),
+                      PopupMenuItem(value: true, child: Text('Video')),
+                    ],
+                  ),
                   Expanded(
                     child: TextField(
                       controller: controller,
@@ -484,6 +543,94 @@ class _GCConversationPageState extends State<GCConversationPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+class _GCMediaMessage extends StatelessWidget {
+  final GCMessage message;
+  const _GCMediaMessage({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: GCSocialBackend.createMediaUrl(message.mediaPath!),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const SizedBox(
+            width: 180,
+            height: 120,
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
+        if (message.type == GCMessageType.video) {
+          return _GCVideoPlayer(url: snapshot.data!);
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            snapshot.data!,
+            width: 220,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, progress) => progress == null
+                ? child
+                : const SizedBox(width: 180, height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+            errorBuilder: (_, _, _) => const SizedBox(width: 180, height: 90, child: Center(child: Text('Media unavailable'))),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GCVideoPlayer extends StatefulWidget {
+  final String url;
+  const _GCVideoPlayer({required this.url});
+
+  @override
+  State<_GCVideoPlayer> createState() => _GCVideoPlayerState();
+}
+
+class _GCVideoPlayerState extends State<_GCVideoPlayer> {
+  late final VideoPlayerController controller;
+  late final Future<void> initialized;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    initialized = controller.initialize();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: initialized,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const SizedBox(width: 200, height: 110, child: Center(child: Text('Video unavailable')));
+        if (snapshot.connectionState != ConnectionState.done) return const SizedBox(width: 200, height: 110, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+        return SizedBox(
+          width: 230,
+          child: Column(
+            children: [
+              AspectRatio(aspectRatio: controller.value.aspectRatio, child: VideoPlayer(controller)),
+              IconButton(
+                onPressed: () => setState(() {
+                  controller.value.isPlaying ? controller.pause() : controller.play();
+                }),
+                icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle, size: 34),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
