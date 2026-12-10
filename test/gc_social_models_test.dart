@@ -21,7 +21,7 @@ void main() {
 
   group('GCConversation', () {
     test('returns the other participant', () {
-      const conversation = GCConversation(
+      final conversation = GCConversation(
         id: 'conversation-1',
         userLow: 'user-a',
         userHigh: 'user-b',
