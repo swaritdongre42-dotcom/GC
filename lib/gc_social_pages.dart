@@ -303,7 +303,8 @@ class _GCFriendRequestsPageState extends State<GCFriendRequestsPage> {
 
 class GCChatsPage extends StatefulWidget {
   final String currentUserId;
-  const GCChatsPage({super.key, required this.currentUserId});
+  final VoidCallback onOpenSearch;
+  const GCChatsPage({super.key, required this.currentUserId, required this.onOpenSearch});
 
   @override
   State<GCChatsPage> createState() => _GCChatsPageState();
@@ -333,9 +334,18 @@ class _GCChatsPageState extends State<GCChatsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
-            child: Text('Messages', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 12, 14),
+            child: Row(
+              children: [
+                const Expanded(child: Text('Messages', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+                IconButton(
+                  tooltip: 'Find a friend to message',
+                  onPressed: widget.onOpenSearch,
+                  icon: const Icon(Icons.edit_square, color: Color(0xFFD8B4FE)),
+                ),
+              ],
+            ),
           ),
           Expanded(
             child: RefreshIndicator(
@@ -361,7 +371,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                       Center(child: Text('No conversations yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
                       Padding(
                         padding: EdgeInsets.all(24),
-                        child: Text('Send a friend request and start a conversation after it is accepted.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.5)),
+                        child: Text('Search for a friend's GC ID or username to open their profile and start a message. A chat appears here after your first message is sent.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.5)),
                       ),
                     ]);
                   }
