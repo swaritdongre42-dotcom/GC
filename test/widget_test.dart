@@ -230,7 +230,7 @@ void main() {
       await pumpHome(tester);
 
       await tester.tap(find.text('Chats'));
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
 
       expect(find.text('No conversations yet'), findsOneWidget);
       expect(find.text('Alex Morgan'), findsNothing);
