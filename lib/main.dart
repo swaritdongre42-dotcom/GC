@@ -2977,7 +2977,14 @@ class _UserSearchPageState extends State<UserSearchPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(profile.handle,
                 style: const TextStyle(color: GCApp.lilac, fontSize: 12)),
-            trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+            trailing: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('View profile', style: TextStyle(color: GCApp.lilac, fontSize: 11, fontWeight: FontWeight.w600)),
+                SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              ],
+            ),
             onTap: () => openProfile(profile),
           ),
         );
@@ -3052,30 +3059,52 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Widget _publicProfileContent(GCProfile value) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ProfileAvatar(
-            imageUrl: value.avatarUrl,
-            initials: value.initials,
-            size: 96,
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [Color(0xFF292044), Color(0xFF11111D), Color(0xFF171525)],
+              ),
+              border: Border.all(color: GCApp.lilac.withValues(alpha: .22)),
+            ),
+            child: Column(children: [
+              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 104),
+              const SizedBox(height: 18),
+              Text(value.fullName, textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+            ]),
           ),
           const SizedBox(height: 18),
-          Text(value.fullName,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
-          Text(value.handle,
-              style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
-          if (value.bio.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(value.bio,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, height: 1.5)),
-          ],
-          const SizedBox(height: 24),
-          GCFriendActions(profile: value),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .06))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('ABOUT', style: TextStyle(color: GCApp.lilac, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Text(value.bio.isEmpty ? 'This user hasn’t added a bio yet.' : value.bio,
+                style: const TextStyle(color: Colors.white70, height: 1.55, fontSize: 14)),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .06))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('CONNECTION', style: TextStyle(color: GCApp.lilac, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 14),
+              GCFriendActions(profile: value),
+            ]),
+          ),
         ],
       ),
     );
