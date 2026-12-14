@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_pages.dart';
+import 'gc_settings_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -3098,6 +3099,14 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
           Text(value.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 3),
           Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
+          if (value.isPrivate) ...[
+            const SizedBox(height: 9),
+            Row(children: const [
+              Icon(Icons.lock_outline, size: 14, color: GCApp.lilac),
+              SizedBox(width: 6),
+              Text('Private account', style: TextStyle(color: GCApp.lilac, fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
+          ],
           if (value.bio.trim().isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
@@ -3211,22 +3220,13 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  void showSettings() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Settings'),
-        content: const Text(
-          'Settings will be available in a later GC development stage.',
-          style: TextStyle(color: Colors.white70, height: 1.4),
+  Future<void> showSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => GCSettingsPage(
+          profile: widget.profile,
+          onProfileChanged: widget.onProfileChanged,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
