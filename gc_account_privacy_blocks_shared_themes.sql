@@ -37,12 +37,12 @@ create or replace function public.gc_profile_owner_blocked_viewer(profile_owner 
 returns boolean
 language sql stable security definer
 set search_path = public
-as $
+as $gc_profile_block$
   select exists (
     select 1 from public.gc_user_blocks b
     where b.blocker_id = profile_owner and b.blocked_id = viewer
   );
-$;
+$gc_profile_block$;
 
 drop policy if exists "profiles_select_authenticated" on public.profiles;
 drop policy if exists "profiles_select_own" on public.profiles;
