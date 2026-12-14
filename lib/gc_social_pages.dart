@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -453,28 +455,38 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? sharedBackgroundPath;
   String? sharedBackgroundUrl;
   late final Stream<List<Map<String, dynamic>>> messages;
+  StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
 
   @override
   void initState() {
     super.initState();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
     _loadPreferences();
-    _loadSharedTheme();
+    _watchSharedTheme();
   }
 
-  Future<void> _loadSharedTheme() async {
-    try {
-      final values = await GCSocialBackend.fetchSharedChatTheme(widget.conversation.id);
-      if (!mounted || values == null) return;
-      final path = values['background_path'] as String?;
-      final url = path == null ? null : await GCSocialBackend.createSharedChatBackgroundUrl(path);
-      if (!mounted) return;
-      setState(() {
-        chatTheme = values['preset'] as String? ?? 'default';
-        sharedBackgroundPath = path;
-        sharedBackgroundUrl = url;
-      });
-    } catch (_) { }
+  void _watchSharedTheme() {
+    themeSubscription = GCSocialBackend.watchSharedChatTheme(widget.conversation.id).listen(
+      (rows) async {
+        if (!mounted) return;
+        if (rows.isEmpty) {
+          setState(() { chatTheme = 'default'; sharedBackgroundPath = null; sharedBackgroundUrl = null; });
+          return;
+        }
+        final values = rows.first;
+        final path = values['background_path'] as String?;
+        try {
+          final url = path == null ? null : await GCSocialBackend.createSharedChatBackgroundUrl(path);
+          if (!mounted) return;
+          setState(() {
+            chatTheme = values['preset'] as String? ?? 'default';
+            sharedBackgroundPath = path;
+            sharedBackgroundUrl = url;
+          });
+        } catch (_) { }
+      },
+      onError: (_) {},
+    );
   }
 
   Future<void> _loadPreferences() async {
@@ -652,6 +664,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
 
   @override
   void dispose() {
+    themeSubscription?.cancel();
     controller.dispose();
     super.dispose();
   }
