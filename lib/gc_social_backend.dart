@@ -94,6 +94,14 @@ class GCSocialBackend {
     await _client.rpc('gc_block_user', params: {'target_user': targetUserId});
   }
 
+  static Future<List<String>> fetchBlockedUserIds() async {
+    final rows = await _client.from('gc_user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', _userId)
+        .order('created_at', ascending: false);
+    return rows.map((row) => row['blocked_id'] as String).toList(growable: false);
+  }
+
   static Future<void> unblockUser(String targetUserId) async {
     await _client.rpc('gc_unblock_user', params: {'target_user': targetUserId});
   }
