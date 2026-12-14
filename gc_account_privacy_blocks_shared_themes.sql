@@ -33,6 +33,26 @@ as $$
   );
 $$;
 
+create or replace function public.gc_profile_owner_blocked_viewer(profile_owner uuid, viewer uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.gc_user_blocks b
+    where b.blocker_id = profile_owner and b.blocked_id = viewer
+  );
+$;
+
+drop policy if exists "profiles_select_authenticated" on public.profiles;
+drop policy if exists "profiles_select_own" on public.profiles;
+create policy "profiles_select_authenticated"
+  on public.profiles for select to authenticated
+  using (
+    id = auth.uid()
+    or not public.gc_profile_owner_blocked_viewer(id, auth.uid())
+  );
+
 create or replace function public.gc_set_account_visibility(make_private boolean)
 returns boolean
 language plpgsql security definer
@@ -237,6 +257,12 @@ create policy "GC members read shared theme images"
     bucket_id='gc-chat-themes'
     and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     and public.gc_is_conversation_member(((storage.foldername(name))[1])::uuid)
+    and exists (
+      select 1 from public.gc_conversations c
+      where c.id = ((storage.foldername(name))[1])::uuid
+        and public.gc_are_friends(c.user_low, c.user_high)
+        and not public.gc_is_blocked_between(c.user_low, c.user_high)
+    )
   );
 
 drop policy if exists "GC members upload shared theme images" on storage.objects;
@@ -246,14 +272,22 @@ create policy "GC members upload shared theme images"
     bucket_id='gc-chat-themes'
     and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     and public.gc_is_conversation_member(((storage.foldername(name))[1])::uuid)
+    and exists (
+      select 1 from public.gc_conversations c
+      where c.id = ((storage.foldername(name))[1])::uuid
+        and public.gc_are_friends(c.user_low, c.user_high)
+        and not public.gc_is_blocked_between(c.user_low, c.user_high)
+    )
   );
 
 revoke all on function public.gc_is_blocked_between(uuid,uuid) from public;
+revoke all on function public.gc_profile_owner_blocked_viewer(uuid,uuid) from public;
 revoke all on function public.gc_set_account_visibility(boolean) from public;
 revoke all on function public.gc_unfriend(uuid) from public;
 revoke all on function public.gc_block_user(uuid) from public;
 revoke all on function public.gc_unblock_user(uuid) from public;
 grant execute on function public.gc_is_blocked_between(uuid,uuid) to authenticated;
+grant execute on function public.gc_profile_owner_blocked_viewer(uuid,uuid) to authenticated;
 grant execute on function public.gc_set_account_visibility(boolean) to authenticated;
 grant execute on function public.gc_unfriend(uuid) to authenticated;
 grant execute on function public.gc_block_user(uuid) to authenticated;
