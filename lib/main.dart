@@ -3116,8 +3116,53 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
             profile: value,
             onOpenProfile: (_) => Navigator.of(context).pop(),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 26),
           const Divider(color: Colors.white12, height: 1),
+          const SizedBox(height: 4),
+          Row(
+            children: const [
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 13),
+                    child: Icon(Icons.grid_on_rounded, color: GCApp.lilac, size: 21),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 13),
+                    child: Icon(Icons.person_pin_outlined, color: Colors.white38, size: 21),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 38, horizontal: 20),
+            child: Column(
+              children: [
+                Icon(
+                  value.isPrivate ? Icons.lock_outline_rounded : Icons.grid_on_rounded,
+                  size: 34,
+                  color: Colors.white38,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  value.isPrivate ? 'Private account' : 'No posts yet',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'GC posts are not available yet. Your profile details and friend controls are active.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
