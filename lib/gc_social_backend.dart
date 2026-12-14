@@ -98,6 +98,15 @@ class GCSocialBackend {
     await _client.rpc('gc_unblock_user', params: {'target_user': targetUserId});
   }
 
+  static Future<bool> isBlockedByMe(String targetUserId) async {
+    final row = await _client.from('gc_user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', _userId)
+        .eq('blocked_id', targetUserId)
+        .maybeSingle();
+    return row != null;
+  }
+
   static Future<bool> isBlockedBetween(String targetUserId) async {
     final value = await _client.rpc('gc_is_blocked_between', params: {
       'user_a': _userId,
