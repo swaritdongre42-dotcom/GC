@@ -483,7 +483,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
       if (!mounted || values == null) return;
       setState(() {
         nickname = values['nickname'] as String?;
-        chatTheme = values['theme'] as String? ?? 'default';
       });
     } catch (_) {
       // Chat remains usable if preferences are temporarily unavailable.
