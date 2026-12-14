@@ -86,6 +86,26 @@ class GCSocialBackend {
     );
   }
 
+  static Future<void> unfriend(String targetUserId) async {
+    await _client.rpc('gc_unfriend', params: {'target_user': targetUserId});
+  }
+
+  static Future<void> blockUser(String targetUserId) async {
+    await _client.rpc('gc_block_user', params: {'target_user': targetUserId});
+  }
+
+  static Future<void> unblockUser(String targetUserId) async {
+    await _client.rpc('gc_unblock_user', params: {'target_user': targetUserId});
+  }
+
+  static Future<bool> isBlockedBetween(String targetUserId) async {
+    final value = await _client.rpc('gc_is_blocked_between', params: {
+      'user_a': _userId,
+      'user_b': targetUserId,
+    });
+    return value == true;
+  }
+
   static Future<int> fetchFriendCount(String userId) async {
     final rows = await _client
         .from('gc_friend_requests')
@@ -129,6 +149,57 @@ class GCSocialBackend {
       values,
       onConflict: 'conversation_id,user_id',
     );
+  }
+
+  static Future<Map<String, dynamic>?> fetchSharedChatTheme(String conversationId) async {
+    final row = await _client.from('gc_shared_chat_themes')
+        .select('preset,background_path,updated_at')
+        .eq('conversation_id', conversationId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  static Future<void> saveSharedChatTheme({
+    required String conversationId,
+    required String preset,
+    String? backgroundPath,
+  }) async {
+    await _client.from('gc_shared_chat_themes').upsert({
+      'conversation_id': conversationId,
+      'preset': preset,
+      'background_path': backgroundPath,
+      'updated_by': _userId,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'conversation_id');
+  }
+
+  static Future<String> uploadSharedChatBackground({
+    required String conversationId,
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError('Choose an image smaller than 5 MB.');
+    }
+    final ext = extension.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    const mime = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'};
+    final contentType = mime[ext];
+    if (contentType == null) throw ArgumentError('Choose a JPG, PNG or WebP image.');
+    final path = '$conversationId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    await _client.storage.from('gc-chat-themes').uploadBinary(
+      path, bytes, fileOptions: FileOptions(contentType: contentType, upsert: false),
+    );
+    return path;
+  }
+
+  static Future<String> createSharedChatBackgroundUrl(String path) {
+    return _client.storage.from('gc-chat-themes').createSignedUrl(path, 3600);
+  }
+
+  static Stream<List<Map<String, dynamic>>> watchSharedChatTheme(String conversationId) {
+    return _client.from('gc_shared_chat_themes')
+        .stream(primaryKey: ['conversation_id'])
+        .eq('conversation_id', conversationId);
   }
 
   static Future<List<GCConversation>> fetchConversations() async {
