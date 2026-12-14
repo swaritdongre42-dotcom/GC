@@ -26,7 +26,7 @@ returns boolean
 language sql stable security definer
 set search_path = public
 as $$
-  select exists (
+  select (user_a = auth.uid() or user_b = auth.uid()) and exists (
     select 1 from public.gc_user_blocks b
     where (b.blocker_id = user_a and b.blocked_id = user_b)
        or (b.blocker_id = user_b and b.blocked_id = user_a)
@@ -38,7 +38,7 @@ returns boolean
 language sql stable security definer
 set search_path = public
 as $gc_profile_block$
-  select exists (
+  select viewer = auth.uid() and exists (
     select 1 from public.gc_user_blocks b
     where b.blocker_id = profile_owner and b.blocked_id = viewer
   );
