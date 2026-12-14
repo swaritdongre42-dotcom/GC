@@ -805,7 +805,19 @@ class _GCConversationPageState extends State<GCConversationPage> {
                 }
                 final rows = snapshot.data!;
                 if (rows.isEmpty) {
-                  return const Center(child: Text('You’re connected. Say hello.', style: TextStyle(color: Colors.white54)));
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: _backgroundColor,
+                      image: sharedBackgroundUrl == null ? null : DecorationImage(
+                        image: NetworkImage(sharedBackgroundUrl!),
+                        fit: BoxFit.cover,
+                        colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .48), BlendMode.darken),
+                      ),
+                    ),
+                    child: const Center(
+                      child: Text('You’re connected. Say hello.', style: TextStyle(color: Colors.white70)),
+                    ),
+                  );
                 }
                 final displayRows = rows.reversed.toList(growable: false);
                 return Container(
