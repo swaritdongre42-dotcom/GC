@@ -12,6 +12,7 @@ class GCProfile {
   final String fullName;
   final String bio;
   final String? avatarUrl;
+  final bool isPrivate;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -21,6 +22,7 @@ class GCProfile {
     required this.fullName,
     this.bio = '',
     this.avatarUrl,
+    this.isPrivate = false,
     this.createdAt,
     this.updatedAt,
   });
@@ -32,6 +34,7 @@ class GCProfile {
       fullName: (map['full_name'] as String?) ?? '',
       bio: (map['bio'] as String?) ?? '',
       avatarUrl: map['avatar_url'] as String?,
+      isPrivate: map['is_private'] as bool? ?? false,
       createdAt: _parseDate(map['created_at']),
       updatedAt: _parseDate(map['updated_at']),
     );
