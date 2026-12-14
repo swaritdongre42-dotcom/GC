@@ -116,9 +116,15 @@ class _GCFriendActionsState extends State<GCFriendActions> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Padding(
-      padding: EdgeInsets.all(16),
-      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFD8B4FE)));
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: Color(0xFFD8B4FE),
+        ),
+      );
+    }
     final row = relationship;
     final status = row?['status'] as String?;
     final currentId = GCBackend.currentUser?.id;
@@ -139,13 +145,27 @@ class _GCFriendActionsState extends State<GCFriendActions> {
         const SizedBox(height: 8),
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
           FilledButton.icon(
-            onPressed: busy ? null : () => act(() async {
-              final conversation = await GCSocialBackend.getOrCreateDirectConversation(widget.profile.id);
-              if (!mounted) return;
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => GCConversationPage(
-                conversation: conversation, otherPerson: widget.profile,
-                onOpenProfile: widget.onOpenProfile ?? (_) {})));
-            }),
+            onPressed: busy
+                ? null
+                : () {
+                    final navigator = Navigator.of(context);
+                    act(() async {
+                      final conversation =
+                          await GCSocialBackend.getOrCreateDirectConversation(
+                        widget.profile.id,
+                      );
+                      if (!mounted) return;
+                      navigator.push(
+                        MaterialPageRoute(
+                          builder: (_) => GCConversationPage(
+                            conversation: conversation,
+                            otherPerson: widget.profile,
+                            onOpenProfile: widget.onOpenProfile ?? (_) {},
+                          ),
+                        ),
+                      );
+                    });
+                  },
             icon: const Icon(Icons.chat_bubble_outline), label: const Text('Message')),
           button('Unfriend', () async {
             if (await confirm('Unfriend ${widget.profile.fullName}?',
@@ -609,9 +629,14 @@ class _GCConversationPageState extends State<GCConversationPage> {
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
             Text(widget.otherPerson.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
             const SizedBox(height: 18),
-            if (widget.onOpenProfile != null)
-              ListTile(leading: const Icon(Icons.person_outline), title: const Text('View profile'),
-                onTap: () { Navigator.pop(sheetContext); widget.onOpenProfile!(widget.otherPerson); }),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('View profile'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                widget.onOpenProfile(widget.otherPerson);
+              },
+            ),
             ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Change nickname'),
               subtitle: Text(nickname ?? 'Set a name visible only to you'),
               onTap: () { Navigator.pop(sheetContext); _editNickname(); }),
