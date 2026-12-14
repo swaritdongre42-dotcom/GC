@@ -450,6 +450,8 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? errorText;
   String? nickname;
   String chatTheme = 'default';
+  String? sharedBackgroundPath;
+  String? sharedBackgroundUrl;
   late final Stream<List<Map<String, dynamic>>> messages;
 
   @override
@@ -457,6 +459,22 @@ class _GCConversationPageState extends State<GCConversationPage> {
     super.initState();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
     _loadPreferences();
+    _loadSharedTheme();
+  }
+
+  Future<void> _loadSharedTheme() async {
+    try {
+      final values = await GCSocialBackend.fetchSharedChatTheme(widget.conversation.id);
+      if (!mounted || values == null) return;
+      final path = values['background_path'] as String?;
+      final url = path == null ? null : await GCSocialBackend.createSharedChatBackgroundUrl(path);
+      if (!mounted) return;
+      setState(() {
+        chatTheme = values['preset'] as String? ?? 'default';
+        sharedBackgroundPath = path;
+        sharedBackgroundUrl = url;
+      });
+    } catch (_) { }
   }
 
   Future<void> _loadPreferences() async {
@@ -481,11 +499,38 @@ class _GCConversationPageState extends State<GCConversationPage> {
   }
 
   Future<void> _saveTheme(String value) async {
-    await GCSocialBackend.saveConversationPreferences(
+    await GCSocialBackend.saveSharedChatTheme(
       conversationId: widget.conversation.id,
-      theme: value,
+      preset: value,
+      backgroundPath: sharedBackgroundPath,
     );
     if (mounted) setState(() => chatTheme = value);
+  }
+
+  Future<void> _pickSharedBackground() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
+    if (picked == null || !mounted) return;
+    setState(() { sending = true; errorText = null; });
+    try {
+      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      final path = await GCSocialBackend.uploadSharedChatBackground(
+        conversationId: widget.conversation.id,
+        bytes: await picked.readAsBytes(),
+        extension: extension,
+      );
+      await GCSocialBackend.saveSharedChatTheme(
+        conversationId: widget.conversation.id,
+        preset: chatTheme,
+        backgroundPath: path,
+      );
+      final url = await GCSocialBackend.createSharedChatBackgroundUrl(path);
+      if (mounted) setState(() { sharedBackgroundPath = path; sharedBackgroundUrl = url; });
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Could not save shared chat background: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
   }
 
   Color get _backgroundColor => switch (chatTheme) {
@@ -569,6 +614,30 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     for (final option in const ['default', 'violet', 'midnight', 'rose'])
                       ListTile(title: Text(option[0].toUpperCase() + option.substring(1)), trailing: chatTheme == option ? const Icon(Icons.check, color: Color(0xFFD8B4FE)) : null,
                         onTap: () => Navigator.pop(themeContext, option)),
+                    ListTile(
+                      leading: const Icon(Icons.image_outlined),
+                      title: const Text('Use a shared background image'),
+                      subtitle: const Text('Both people in this chat will see it'),
+                      onTap: () { Navigator.pop(themeContext); _pickSharedBackground(); },
+                    ),
+                    if (sharedBackgroundPath != null)
+                      ListTile(
+                        leading: const Icon(Icons.image_not_supported_outlined),
+                        title: const Text('Remove shared background'),
+                        onTap: () async {
+                          Navigator.pop(themeContext);
+                          try {
+                            await GCSocialBackend.saveSharedChatTheme(
+                              conversationId: widget.conversation.id,
+                              preset: chatTheme,
+                              backgroundPath: null,
+                            );
+                            if (mounted) setState(() { sharedBackgroundPath = null; sharedBackgroundUrl = null; });
+                          } catch (e) {
+                            if (mounted) setState(() => errorText = 'Could not remove background: $e');
+                          }
+                        },
+                      ),
                   ])),
                 );
                 if (selected != null) {
@@ -726,7 +795,16 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   return const Center(child: Text('You’re connected. Say hello.', style: TextStyle(color: Colors.white54)));
                 }
                 final displayRows = rows.reversed.toList(growable: false);
-                return ListView.builder(
+                return Container(
+                  decoration: BoxDecoration(
+                    color: _backgroundColor,
+                    image: sharedBackgroundUrl == null ? null : DecorationImage(
+                      image: NetworkImage(sharedBackgroundUrl!),
+                      fit: BoxFit.cover,
+                      colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .48), BlendMode.darken),
+                    ),
+                  ),
+                  child: ListView.builder(
                   padding: const EdgeInsets.all(16),
                   reverse: true,
                   itemCount: displayRows.length,
@@ -749,6 +827,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                       ),
                     );
                   },
+                ),
                 );
               },
             ),
