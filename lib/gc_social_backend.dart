@@ -123,6 +123,13 @@ class GCSocialBackend {
     return value == true;
   }
 
+  static Future<bool> canViewProfileContent(String profileOwnerId) async {
+    final value = await _client.rpc('gc_can_view_profile_content', params: {
+      'profile_owner': profileOwnerId,
+    });
+    return value == true;
+  }
+
   static Future<int> fetchFriendCount(String userId) async {
     final rows = await _client
         .from('gc_friend_requests')
