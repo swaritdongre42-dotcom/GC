@@ -87,6 +87,17 @@ begin
 end;
 $$;
 
+create or replace function public.gc_friend_count(target_user uuid)
+returns integer
+language sql stable security definer
+set search_path = public
+as $gc_friend_count$
+  select count(*)::integer
+  from public.gc_friend_requests f
+  where f.status = 'accepted'
+    and (f.sender_id = target_user or f.receiver_id = target_user);
+$gc_friend_count$;
+
 create or replace function public.gc_unfriend(target_user uuid)
 returns void
 language plpgsql security definer
@@ -313,6 +324,7 @@ revoke all on function public.gc_is_blocked_between(uuid,uuid) from public;
 revoke all on function public.gc_profile_owner_blocked_viewer(uuid,uuid) from public;
 revoke all on function public.gc_can_view_profile_content(uuid) from public;
 revoke all on function public.gc_set_account_visibility(boolean) from public;
+revoke all on function public.gc_friend_count(uuid) from public;
 revoke all on function public.gc_unfriend(uuid) from public;
 revoke all on function public.gc_block_user(uuid) from public;
 revoke all on function public.gc_unblock_user(uuid) from public;
@@ -320,6 +332,7 @@ grant execute on function public.gc_is_blocked_between(uuid,uuid) to authenticat
 grant execute on function public.gc_profile_owner_blocked_viewer(uuid,uuid) to authenticated;
 grant execute on function public.gc_can_view_profile_content(uuid) to authenticated;
 grant execute on function public.gc_set_account_visibility(boolean) to authenticated;
+grant execute on function public.gc_friend_count(uuid) to authenticated;
 grant execute on function public.gc_unfriend(uuid) to authenticated;
 grant execute on function public.gc_block_user(uuid) to authenticated;
 grant execute on function public.gc_unblock_user(uuid) to authenticated;
