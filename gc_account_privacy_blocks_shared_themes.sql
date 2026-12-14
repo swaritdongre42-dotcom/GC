@@ -221,7 +221,15 @@ grant select, insert, update on public.gc_shared_chat_themes to authenticated;
 drop policy if exists "GC members read shared chat themes" on public.gc_shared_chat_themes;
 create policy "GC members read shared chat themes"
   on public.gc_shared_chat_themes for select to authenticated
-  using (public.gc_is_conversation_member(conversation_id));
+  using (
+    public.gc_is_conversation_member(conversation_id)
+    and exists (
+      select 1 from public.gc_conversations c
+      where c.id = conversation_id
+        and public.gc_are_friends(c.user_low, c.user_high)
+        and not public.gc_is_blocked_between(c.user_low, c.user_high)
+    )
+  );
 
 drop policy if exists "GC friends update shared chat themes" on public.gc_shared_chat_themes;
 create policy "GC friends update shared chat themes"
