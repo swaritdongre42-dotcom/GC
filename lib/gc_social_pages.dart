@@ -73,7 +73,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
   Future<void> refresh() async {
     try {
       if (!GCBackend.isReady) throw StateError('Backend is not initialized.');
-      final values = await Future.wait([
+      final values = await Future.wait<Object?>([
         GCSocialBackend.fetchRelationship(widget.profile.id),
         GCSocialBackend.isBlockedByMe(widget.profile.id),
         GCSocialBackend.isBlockedBetween(widget.profile.id),
@@ -119,7 +119,8 @@ class _GCFriendActionsState extends State<GCFriendActions> {
     if (loading) return const Padding(
       padding: EdgeInsets.all(16),
       child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFD8B4FE)));
-    final row = relationship, status = row?['status'] as String?;
+    final row = relationship;
+    final status = row?['status'] as String?;
     final currentId = GCBackend.currentUser?.id;
     final isIncoming = status == 'pending' && row?['receiver_id'] == currentId;
     final isOutgoing = status == 'pending' && row?['sender_id'] == currentId;
