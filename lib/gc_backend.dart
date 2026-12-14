@@ -78,7 +78,7 @@ class GCBackend {
   GCBackend._();
 
   static const String _profileColumns =
-      'id, username, full_name, bio, avatar_url, created_at, updated_at';
+      'id, username, full_name, bio, avatar_url, is_private, created_at, updated_at';
 
   static bool _initialized = false;
 
@@ -251,6 +251,12 @@ class GCBackend {
         );
       }
       return GCProfile.fromMap(row);
+    });
+  }
+
+  static Future<void> setAccountVisibility({required bool isPrivate}) async {
+    await _guard(() async {
+      await _client.rpc('gc_set_account_visibility', params: {'make_private': isPrivate});
     });
   }
 
