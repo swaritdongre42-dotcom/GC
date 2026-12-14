@@ -53,6 +53,27 @@ create policy "profiles_select_authenticated"
     or not public.gc_profile_owner_blocked_viewer(id, auth.uid())
   );
 
+create or replace function public.gc_can_view_profile_content(profile_owner uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $gc_profile_access$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = profile_owner
+      and (
+        p.id = auth.uid()
+        or (
+          not public.gc_is_blocked_between(auth.uid(), profile_owner)
+          and (
+            not p.is_private
+            or public.gc_are_friends(auth.uid(), profile_owner)
+          )
+        )
+      )
+  );
+$gc_profile_access$;
+
 create or replace function public.gc_set_account_visibility(make_private boolean)
 returns boolean
 language plpgsql security definer
@@ -290,12 +311,14 @@ create policy "GC members upload shared theme images"
 
 revoke all on function public.gc_is_blocked_between(uuid,uuid) from public;
 revoke all on function public.gc_profile_owner_blocked_viewer(uuid,uuid) from public;
+revoke all on function public.gc_can_view_profile_content(uuid) from public;
 revoke all on function public.gc_set_account_visibility(boolean) from public;
 revoke all on function public.gc_unfriend(uuid) from public;
 revoke all on function public.gc_block_user(uuid) from public;
 revoke all on function public.gc_unblock_user(uuid) from public;
 grant execute on function public.gc_is_blocked_between(uuid,uuid) to authenticated;
 grant execute on function public.gc_profile_owner_blocked_viewer(uuid,uuid) to authenticated;
+grant execute on function public.gc_can_view_profile_content(uuid) to authenticated;
 grant execute on function public.gc_set_account_visibility(boolean) to authenticated;
 grant execute on function public.gc_unfriend(uuid) to authenticated;
 grant execute on function public.gc_block_user(uuid) to authenticated;
