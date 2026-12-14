@@ -131,12 +131,8 @@ class GCSocialBackend {
   }
 
   static Future<int> fetchFriendCount(String userId) async {
-    final rows = await _client
-        .from('gc_friend_requests')
-        .select('id')
-        .eq('status', 'accepted')
-        .or('sender_id.eq.$userId,receiver_id.eq.$userId');
-    return rows.length;
+    final value = await _client.rpc('gc_friend_count', params: {'target_user': userId});
+    return (value as num).toInt();
   }
 
   static Future<GCConversation> getOrCreateDirectConversation(String targetUserId) async {
