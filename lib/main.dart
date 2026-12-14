@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_pages.dart';
+import 'gc_social_backend.dart';
 import 'gc_settings_page.dart';
 
 Future<void> main() async {
@@ -3025,6 +3026,7 @@ class PublicProfilePage extends StatefulWidget {
 class _PublicProfilePageState extends State<PublicProfilePage> {
   GCProfile? profile;
   bool loading = true;
+  bool canViewPrivateContent = true;
   String? errorText;
 
   @override
@@ -3036,9 +3038,18 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
   Future<void> loadProfile() async {
     try {
       final loaded = await GCBackend.fetchPublicProfile(widget.username);
+      var canView = loaded == null || !loaded.isPrivate;
+      if (loaded != null && loaded.isPrivate) {
+        try {
+          canView = await GCSocialBackend.canViewProfileContent(loaded.id);
+        } catch (_) {
+          canView = false;
+        }
+      }
       if (!mounted) return;
       setState(() {
         profile = loaded;
+        canViewPrivateContent = canView;
         loading = false;
       });
     } on GCException catch (error) {
@@ -3071,13 +3082,13 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                   : profile == null
                       ? const Text('This profile is no longer available.',
                           style: TextStyle(color: Colors.white54))
-                      : _publicProfileContent(profile!),
+                      : _publicProfileContent(profile!, canViewPrivateContent),
         ),
       ),
     );
   }
 
-  Widget _publicProfileContent(GCProfile value) {
+  Widget _publicProfileContent(GCProfile value, bool canViewContent) {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
       child: Column(
@@ -3151,12 +3162,14 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  value.isPrivate ? 'Private account' : 'No posts yet',
+                  value.isPrivate && !canViewContent ? 'This account is private' : 'No posts yet',
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'GC posts are not available yet. Your profile details and friend controls are active.',
+                  value.isPrivate && !canViewContent
+                      ? 'Send a friend request and wait for approval to access private content.'
+                      : 'GC posts are not available yet. Your profile details and friend controls are active.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
                 ),
