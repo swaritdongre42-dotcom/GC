@@ -277,7 +277,7 @@ void main() {
       expect(find.text('test@example.com'), findsOneWidget);
       expect(find.text('@testuser'), findsOneWidget);
       expect(find.text(_testProfile.id), findsNothing);
-      expect(find.text('GC ID · Username'), findsOneWidget);
+      expect(find.text('GC ID · USERNAME'), findsOneWidget);
     });
 
     testWidgets('Edit profile opens a page and validates the username', (tester) async {
