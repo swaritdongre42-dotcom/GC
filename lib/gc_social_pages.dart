@@ -535,12 +535,16 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String chatTheme = 'default';
   String? sharedBackgroundPath;
   String? sharedBackgroundUrl;
+  late final TextEditingController nicknameController;
+  bool detailsExpanded = false;
+  String? selectedMessageId;
   late final Stream<List<Map<String, dynamic>>> messages;
   StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
 
   @override
   void initState() {
     super.initState();
+    nicknameController = TextEditingController();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
     _loadPreferences();
     _watchSharedTheme();
@@ -574,8 +578,10 @@ class _GCConversationPageState extends State<GCConversationPage> {
     try {
       final values = await GCSocialBackend.fetchConversationPreferences(widget.conversation.id);
       if (!mounted || values == null) return;
+      final savedNickname = values['nickname'] as String?;
+      nicknameController.text = savedNickname ?? '';
       setState(() {
-        nickname = values['nickname'] as String?;
+        nickname = savedNickname;
       });
     } catch (_) {
       // Chat remains usable if preferences are temporarily unavailable.
@@ -587,7 +593,11 @@ class _GCConversationPageState extends State<GCConversationPage> {
       conversationId: widget.conversation.id,
       nickname: value,
     );
-    if (mounted) setState(() => nickname = value.trim().isEmpty ? null : value.trim());
+    if (mounted) {
+      final cleaned = value.trim().isEmpty ? null : value.trim();
+      nicknameController.text = cleaned ?? '';
+      setState(() => nickname = cleaned);
+    }
   }
 
   Future<void> _saveTheme(String value) async {
@@ -641,135 +651,134 @@ class _GCConversationPageState extends State<GCConversationPage> {
     return '$hour:$minute $period';
   }
 
-  Future<void> _editNickname() async {
-    final field = TextEditingController(text: nickname ?? '');
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF201E30),
-        title: const Text('Set nickname'),
-        content: TextField(controller: field, maxLength: 40, autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nickname for this chat')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, field.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    field.dispose();
-    if (value == null) return;
-    try {
-      await _saveNickname(value);
-    } catch (e) {
-      if (mounted) setState(() => errorText = 'Could not save nickname: $e');
-    }
+  void _showConversationDetails() {
+    setState(() => detailsExpanded = !detailsExpanded);
   }
 
-  Future<void> _showConversationDetails() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF171525),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
-            const SizedBox(height: 20),
-            CircleAvatar(radius: 34,
-              backgroundImage: widget.otherPerson.avatarUrl == null ? null : NetworkImage(widget.otherPerson.avatarUrl!),
-              child: widget.otherPerson.avatarUrl == null ? const Icon(Icons.person_outline, size: 30) : null),
-            const SizedBox(height: 10),
-            Text(nickname?.isNotEmpty == true ? nickname! : widget.otherPerson.fullName,
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-            Text(widget.otherPerson.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
-            const SizedBox(height: 18),
-            ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: const Text('View profile'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                widget.onOpenProfile(widget.otherPerson);
+  Widget _buildConversationDetails() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF171525),
+        border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: .08))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 25,
+                backgroundColor: const Color(0xFF29223B),
+                backgroundImage: widget.otherPerson.avatarUrl == null ? null : NetworkImage(widget.otherPerson.avatarUrl!),
+                child: widget.otherPerson.avatarUrl == null
+                    ? Text(widget.otherPerson.initials, style: const TextStyle(color: Color(0xFFD8B4FE)))
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nickname?.isNotEmpty == true ? nickname! : widget.otherPerson.fullName,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  Text(widget.otherPerson.handle, style: const TextStyle(color: Color(0xFFD8B4FE), fontSize: 12)),
+                ],
+              )),
+              TextButton(onPressed: () => widget.onOpenProfile(widget.otherPerson), child: const Text('Profile')),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text('NICKNAME', style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.2)),
+          const SizedBox(height: 7),
+          Row(children: [
+            Expanded(child: TextField(
+              controller: nicknameController,
+              maxLength: 40,
+              decoration: InputDecoration(
+                hintText: 'Name shown only in your chat',
+                counterText: '',
+                filled: true,
+                fillColor: _incomingColor,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide.none),
+              ),
+            )),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: sending ? null : () async {
+                setState(() { sending = true; errorText = null; });
+                try { await _saveNickname(nicknameController.text); }
+                catch (e) { if (mounted) setState(() => errorText = 'Could not save nickname: $e'); }
+                finally { if (mounted) setState(() => sending = false); }
               },
+              child: const Text('Save'),
             ),
-            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Change nickname'),
-              subtitle: Text(nickname ?? 'Set a name visible only to you'),
-              onTap: () { Navigator.pop(sheetContext); _editNickname(); }),
-            ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('Chat theme'),
-              subtitle: Text(_gcChatThemeLabel(chatTheme)),
-              onTap: () async {
-                Navigator.pop(sheetContext);
-                final selected = await showModalBottomSheet<String>(
-                  context: context, backgroundColor: const Color(0xFF171525),
-                  builder: (themeContext) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Padding(padding: EdgeInsets.all(18), child: Text('Choose chat theme', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(18, 0, 18, 8),
-                      child: Text(
-                        'Shared appearance · both people see the same theme',
-                        style: TextStyle(color: Colors.white60, fontSize: 12),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final option in const [
-                            'default', 'violet', 'midnight', 'rose',
-                            'ocean', 'emerald', 'sunset', 'mono', 'cyber',
-                          ])
-                            ActionChip(
-                              avatar: CircleAvatar(
-                                radius: 9,
-                                backgroundColor: _gcChatPalettes[option]!.accent,
-                                child: chatTheme == option
-                                    ? const Icon(Icons.check, size: 12, color: Colors.black)
-                                    : null,
-                              ),
-                              label: Text(_gcChatThemeLabel(option)),
-                              backgroundColor: chatTheme == option
-                                  ? _gcChatPalettes[option]!.incoming
-                                  : const Color(0xFF242235),
-                              onPressed: () => Navigator.pop(themeContext, option),
-                            ),
-                        ],
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.image_outlined),
-                      title: const Text('Use a shared background image'),
-                      subtitle: const Text('Both people in this chat will see it'),
-                      onTap: () { Navigator.pop(themeContext); _pickSharedBackground(); },
-                    ),
-                    if (sharedBackgroundPath != null)
-                      ListTile(
-                        leading: const Icon(Icons.image_not_supported_outlined),
-                        title: const Text('Remove shared background'),
-                        onTap: () async {
-                          Navigator.pop(themeContext);
-                          try {
-                            await GCSocialBackend.saveSharedChatTheme(
-                              conversationId: widget.conversation.id,
-                              preset: chatTheme,
-                              backgroundPath: null,
-                            );
-                            if (mounted) setState(() { sharedBackgroundPath = null; sharedBackgroundUrl = null; });
-                          } catch (e) {
-                            if (mounted) setState(() => errorText = 'Could not remove background: $e');
-                          }
-                        },
-                      ),
-                  ])),
-                );
-                if (selected != null) {
-                  try { await _saveTheme(selected); }
-                  catch (e) { if (mounted) setState(() => errorText = 'Could not save chat theme: $e'); }
-                }
-              }),
           ]),
-        ),
+          const SizedBox(height: 16),
+          const Text('SHARED CHAT THEME', style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.2)),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in const ['default','violet','midnight','rose','ocean','emerald','sunset','mono','cyber'])
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: sending ? null : () async {
+                    try { await _saveTheme(option); }
+                    catch (e) { if (mounted) setState(() => errorText = 'Could not save chat theme: $e'); }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _gcChatPalettes[option]!.incoming,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: chatTheme == option ? _gcChatPalettes[option]!.accent : Colors.white12,
+                        width: chatTheme == option ? 1.6 : 1,
+                      ),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: _gcChatPalettes[option]!.accent)),
+                      const SizedBox(width: 7),
+                      Text(_gcChatThemeLabel(option), style: const TextStyle(fontSize: 11)),
+                      if (chatTheme == option) ...[
+                        const SizedBox(width: 5),
+                        Icon(Icons.check, size: 13, color: _gcChatPalettes[option]!.accent),
+                      ],
+                    ]),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              onPressed: sending ? null : _pickSharedBackground,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Shared background'),
+            )),
+            if (sharedBackgroundPath != null) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Remove background',
+                onPressed: sending ? null : () async {
+                  try {
+                    await GCSocialBackend.saveSharedChatTheme(
+                      conversationId: widget.conversation.id,
+                      preset: chatTheme,
+                      backgroundPath: null,
+                    );
+                    if (mounted) setState(() { sharedBackgroundPath = null; sharedBackgroundUrl = null; });
+                  } catch (e) {
+                    if (mounted) setState(() => errorText = 'Could not remove background: $e');
+                  }
+                },
+                icon: const Icon(Icons.delete_outline, color: Colors.white70),
+              ),
+            ],
+          ]),
+        ],
       ),
     );
   }
@@ -778,6 +787,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
   void dispose() {
     themeSubscription?.cancel();
     controller.dispose();
+    nicknameController.dispose();
     super.dispose();
   }
 
@@ -930,21 +940,18 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   itemBuilder: (context, index) {
                     final message = GCMessage.fromMap(displayRows[index]);
                     final mine = message.senderId == currentId;
+                    final selected = selectedMessageId == message.id;
                     return GestureDetector(
-                      onLongPress: message.isMedia
-                          ? null
-                          : () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: message.body ?? ''),
-                              );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Message copied'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
-                            },
+                      onTap: () => setState(() {
+                        selectedMessageId = selected ? null : message.id;
+                      }),
+                      onLongPress: message.isMedia ? null : () async {
+                        await Clipboard.setData(ClipboardData(text: message.body ?? ''));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Message copied'), duration: Duration(seconds: 1)),
+                        );
+                      },
                       child: Align(
                         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                         child: Container(
@@ -981,6 +988,27 @@ class _GCConversationPageState extends State<GCConversationPage> {
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
+                              if (selected && mine)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xFFFF9BAA),
+                                    padding: const EdgeInsets.only(top: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: sending ? null : () async {
+                                    setState(() { sending = true; errorText = null; });
+                                    try {
+                                      await GCSocialBackend.unsendMessage(message.id);
+                                      if (mounted) setState(() => selectedMessageId = null);
+                                    } catch (e) {
+                                      if (mounted) setState(() => errorText = 'Could not unsend message: $e');
+                                    } finally {
+                                      if (mounted) setState(() => sending = false);
+                                    }
+                                  },
+                                  child: const Text('Unsend'),
+                                ),
                             ],
                           ),
                         ),
@@ -992,6 +1020,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
               },
             ),
           ),
+          if (detailsExpanded) _buildConversationDetails(),
           if (errorText != null)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
           SafeArea(
@@ -1007,43 +1036,15 @@ class _GCConversationPageState extends State<GCConversationPage> {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                 child: Row(
                   children: [
-                    PopupMenuButton<String>(
-                      tooltip: 'Attach media',
-                      enabled: !sending,
-                      icon: Icon(Icons.add_circle_outline, color: _accentColor),
-                      onSelected: (kind) {
-                        if (kind == 'gif') {
-                          pickMedia(video: false);
-                        } else {
-                          pickMedia(video: kind == 'video');
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'photo',
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.image_outlined),
-                            title: Text('Photo'),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'gif',
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.gif),
-                            title: Text('GIF from device'),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'video',
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.videocam_outlined),
-                            title: Text('Video'),
-                          ),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: 'Attach photo or GIF',
+                      onPressed: sending ? null : () => pickMedia(video: false),
+                      icon: Icon(Icons.image_outlined, color: _accentColor),
+                    ),
+                    IconButton(
+                      tooltip: 'Attach video',
+                      onPressed: sending ? null : () => pickMedia(video: true),
+                      icon: Icon(Icons.videocam_outlined, color: _accentColor),
                     ),
                     Expanded(
                       child: TextField(
