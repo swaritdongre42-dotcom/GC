@@ -371,6 +371,6 @@ class GCSocialBackend {
         .from('gc_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', conversationId)
-        .order('created_at');
+        .order('created_at', ascending: false);
   }
 }
