@@ -3267,25 +3267,41 @@ class _ProfilePageState extends State<ProfilePage> {
                 border: Border.all(color: Colors.white.withValues(alpha: .06)),
               ),
               child: Column(children: [
-                ListTile(
-                  leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
-                  title: const Text('Account details'),
-                  onTap: () => _onMenuSelected('account'),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
+                    title: const Text('Account details'),
+                    onTap: () => _onMenuSelected('account'),
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.settings_outlined, color: GCApp.lilac),
-                  title: const Text('Settings and privacy'),
-                  onTap: () => _onMenuSelected('settings'),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.settings_outlined, color: GCApp.lilac),
+                    title: const Text('Settings and privacy'),
+                    onTap: () => _onMenuSelected('settings'),
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.help_outline_rounded, color: GCApp.lilac),
-                  title: const Text('Help and support'),
-                  onTap: () => _onMenuSelected('support'),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.help_outline_rounded, color: GCApp.lilac),
+                    title: const Text('Help and support'),
+                    onTap: () => _onMenuSelected('support'),
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
-                  title: const Text('Log out', style: TextStyle(color: Color(0xFFFF8A9A))),
-                  onTap: confirmLogOut,
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
+                    title: const Text('Log out', style: TextStyle(color: Color(0xFFFF8A9A))),
+                    onTap: confirmLogOut,
+                  ),
                 ),
               ]),
             ),
