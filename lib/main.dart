@@ -98,6 +98,9 @@ class _ProfileAvatar extends StatelessWidget {
     // Convert malformed surrogate sequences to safe replacement runes before
     // passing user-controlled initials to Flutter's text painter.
     final safeInitials = String.fromCharCodes(initials.runes);
+    if (safeInitials == '?') {
+      return Icon(Icons.person_rounded, color: GCApp.lilac, size: size * .52);
+    }
     return Center(
       child: Text(
         safeInitials,
