@@ -1087,7 +1087,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
               ),
             ),
           ),
-          ),
         ],
       ),
     );
