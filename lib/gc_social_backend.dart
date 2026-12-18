@@ -286,6 +286,47 @@ class GCSocialBackend {
         .toList(growable: false);
   }
 
+  static Future<void> unsendMessage(String messageId) async {
+    final row = await _client
+        .from('gc_messages')
+        .select('media_path')
+        .eq('id', messageId)
+        .eq('sender_id', _userId)
+        .maybeSingle();
+    if (row == null) throw StateError('This message can no longer be unsent.');
+    await _client
+        .from('gc_messages')
+        .delete()
+        .eq('id', messageId)
+        .eq('sender_id', _userId);
+    final path = row['media_path'] as String?;
+    if (path != null) {
+      try {
+        await _client.storage.from('gc-chat-media').remove([path]);
+      } catch (_) {
+        // The message is already removed; an orphaned media object can be
+        // cleaned up separately if storage is temporarily unavailable.
+      }
+    }
+  }
+
+  static RealtimeChannel watchInboxMessages(void Function() onMessage) {
+    final channel = _client.channel('gc-inbox-$_userId');
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'gc_messages',
+          callback: (_) => onMessage(),
+        )
+        .subscribe();
+    return channel;
+  }
+
+  static Future<void> stopWatchingInbox(RealtimeChannel channel) async {
+    await _client.removeChannel(channel);
+  }
+
   static Future<GCMessage> sendTextMessage({
     required String conversationId,
     required String text,
