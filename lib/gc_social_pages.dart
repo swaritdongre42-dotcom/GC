@@ -696,7 +696,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
               subtitle: Text(nickname ?? 'Set a name visible only to you'),
               onTap: () { Navigator.pop(sheetContext); _editNickname(); }),
             ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('Chat theme'),
-              subtitle: Text(chatTheme[0].toUpperCase() + chatTheme.substring(1)),
+              subtitle: Text(_gcChatThemeLabel(chatTheme)),
               onTap: () async {
                 Navigator.pop(sheetContext);
                 final selected = await showModalBottomSheet<String>(
