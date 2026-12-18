@@ -2990,6 +2990,8 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool signingOut = false;
+  bool profileMenuExpanded = false;
+  bool confirmLogoutExpanded = false;
   int selectedContentTab = 0;
 
   Future<void> editProfile() async {
@@ -3006,64 +3008,10 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _accountRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-          const SizedBox(height: 2),
-          SelectableText(value, style: const TextStyle(color: Colors.white)),
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    final local = date.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
-  }
-
-  void showAccountInfo() {
-    final profile = widget.profile;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Account information'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _accountRow('Email', widget.email.isEmpty ? 'Not available' : widget.email),
-              _accountRow('User ID', profile.id),
-              _accountRow('Username', profile.handle),
-              _accountRow('Account type', 'Personal'),
-              _accountRow('Sign-in method', 'Email and password'),
-              if (profile.createdAt != null)
-                _accountRow('Profile created', _formatDate(profile.createdAt!)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: profile.id));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('User ID copied.')),
-              );
-            },
-            child: const Text('Copy user ID'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
+  Future<void> showAccountInfo() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _GCAccountDetailsPage(profile: widget.profile, email: widget.email),
       ),
     );
   }
@@ -3079,36 +3027,17 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Future<void> confirmLogOut() async {
+  void confirmLogOut() {
+    setState(() => confirmLogoutExpanded = !confirmLogoutExpanded);
+  }
+
+  Future<void> _performLogOut() async {
     if (signingOut) return;
-
-    final shouldLogOut = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Log out?'),
-        content: const Text(
-          'You’ll need to sign in again to use GC on this device.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldLogOut != true || !mounted) return;
-    setState(() => signingOut = true);
+    setState(() { signingOut = true; confirmLogoutExpanded = false; });
     await _gcSignOut(context);
     if (mounted) setState(() => signingOut = false);
   }
+
 
   void _showNotAvailable(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -3340,49 +3269,68 @@ class _ProfilePageState extends State<ProfilePage> {
                 onPressed: () => _showNotAvailable('Create'),
                 icon: const Icon(Icons.add_box_outlined, color: Colors.white),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Profile menu',
-                color: GCApp.surface,
-                onSelected: _onMenuSelected,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'account',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.manage_accounts_outlined),
-                      title: Text('Account information'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'settings',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.settings_outlined),
-                      title: Text('Settings'),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'support',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.help_outline_rounded),
-                      title: Text('Help and support'),
-                    ),
-                  ),
-                  PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'logout',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
-                      title: Text('Log out'),
-                    ),
-                  ),
-                ],
-                icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
+              IconButton(
+                tooltip: 'Profile options',
+                onPressed: () => setState(() => profileMenuExpanded = !profileMenuExpanded),
+                icon: Icon(profileMenuExpanded ? Icons.close_rounded : Icons.more_horiz_rounded, color: Colors.white),
               ),
             ],
           ),
+          if (profileMenuExpanded)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: GCApp.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: .06)),
+              ),
+              child: Column(children: [
+                ListTile(
+                  leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
+                  title: const Text('Account details'),
+                  onTap: () => _onMenuSelected('account'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined, color: GCApp.lilac),
+                  title: const Text('Settings and privacy'),
+                  onTap: () => _onMenuSelected('settings'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.help_outline_rounded, color: GCApp.lilac),
+                  title: const Text('Help and support'),
+                  onTap: () => _onMenuSelected('support'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
+                  title: const Text('Log out', style: TextStyle(color: Color(0xFFFF8A9A))),
+                  onTap: confirmLogOut,
+                ),
+              ]),
+            ),
+          if (confirmLogoutExpanded)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2A1A25),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: const Color(0xFFFF8A9A).withValues(alpha: .25)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Log out of GC?', style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 5),
+                const Text('You will need to sign in again on this device.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Row(children: [
+                  TextButton(onPressed: () => setState(() => confirmLogoutExpanded = false), child: const Text('Cancel')),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: signingOut ? null : _performLogOut,
+                    child: Text(signingOut ? 'Logging out…' : 'Log out'),
+                  ),
+                ]),
+              ]),
+            ),
           const SizedBox(height: 18),
 
           // Identity and profile statistics.
@@ -3557,6 +3505,86 @@ class _ProfilePageState extends State<ProfilePage> {
                 letterSpacing: 0.3,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GCAccountDetailsPage extends StatelessWidget {
+  final GCProfile profile;
+  final String email;
+  const _GCAccountDetailsPage({required this.profile, required this.email});
+
+  String _date(DateTime value) {
+    final local = value.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: const TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.1)),
+          const SizedBox(height: 5),
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Account details'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row('GC ID · Username', profile.handle),
+                const Divider(color: Colors.white12, height: 1),
+                row('Email', email.isEmpty ? 'Not available' : email),
+                const Divider(color: Colors.white12, height: 1),
+                row('Account type', 'Personal'),
+                if (profile.createdAt != null) ...[
+                  const Divider(color: Colors.white12, height: 1),
+                  row('Joined', _date(profile.createdAt!)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Your GC ID is your username. It is the identifier people can use to find your profile.',
+            style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: profile.handle));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('GC username copied')),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded),
+            label: const Text('Copy GC username'),
           ),
         ],
       ),
