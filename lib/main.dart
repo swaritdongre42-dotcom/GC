@@ -1399,18 +1399,15 @@ class HomeFeedPage extends StatefulWidget {
 class _HomeFeedPageState extends State<HomeFeedPage> {
   final Map<int, List<Map<String, String>>> postComments = {};
   Future<void> openComments(int id, String postName) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .68),
-      builder: (_) => _CommentsSheet(
-        postName: postName,
-        initialComments: List<Map<String, String>>.from(postComments[id] ?? const []),
-        onCommentsChanged: (comments) {
-          if (mounted) setState(() => postComments[id] = comments);
-        },
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _CommentsSheet(
+          postName: postName,
+          initialComments: List<Map<String, String>>.from(postComments[id] ?? const []),
+          onCommentsChanged: (comments) {
+            if (mounted) setState(() => postComments[id] = comments);
+          },
+        ),
       ),
     );
   }
@@ -1572,17 +1569,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: .78,
-      minChildSize: .42,
-      maxChildSize: .94,
-      expand: false,
-      builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF111321),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: Color(0x334B3A70))),
-        ),
+    return Scaffold(
+      backgroundColor: const Color(0xFF111321),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF111321),
+        title: Text('Comments on ${widget.postName}'),
+      ),
+      body: SafeArea(
         child: Column(children: [
           const SizedBox(height: 11),
           Container(width: 42, height: 4, decoration: BoxDecoration(
@@ -1598,14 +1591,14 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 const SizedBox(height: 4),
                 Text('Comments on ${widget.postName}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
               ])),
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
             ]),
           ),
           const Divider(height: 1, color: Colors.white12),
           Expanded(child: comments.isEmpty
             ? const Center(child: Text('No comments yet. Start the conversation.', style: TextStyle(color: Colors.white60)))
             : ListView.builder(
-                controller: scrollController,
+
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
                 itemCount: comments.length,
                 itemBuilder: (context, index) {
@@ -1729,23 +1722,8 @@ class DropPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (dialogContext) => AlertDialog(
-                      backgroundColor: GCApp.surface,
-                      title: const Text('Daily Drop'),
-                      content: const Text(
-                        'The daily challenge system will be connected in a later stage.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext),
-                          child: const Text('Close'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  child: const Text('Explore today’s drop'),
+                  onPressed: null,
+                  child: const Text('Daily challenges · Coming soon'),
                 ),
               ],
             ),
