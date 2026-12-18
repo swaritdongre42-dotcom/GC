@@ -472,6 +472,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                 },
               ),
             ),
+          ),
         ],
       ),
     );
