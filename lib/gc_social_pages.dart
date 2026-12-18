@@ -68,6 +68,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
   Map<String, dynamic>? relationship;
   bool loading = true, busy = false, blockedByMe = false, blockedEitherWay = false;
   String? error;
+  String? pendingConfirmation;
   @override
   void initState() { super.initState(); refresh(); }
 
@@ -99,20 +100,19 @@ class _GCFriendActionsState extends State<GCFriendActions> {
     finally { if (mounted) setState(() => busy = false); }
   }
 
-  Future<bool> confirm(String title, String message, String action) async {
-    return await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF201E30),
-        title: Text(title), content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
-            onPressed: () => Navigator.pop(dialogContext, true), child: Text(action)),
-        ],
-      ),
-    ) ?? false;
+  void requestConfirmation(String action) {
+    setState(() => pendingConfirmation = action);
+  }
+
+  Future<void> confirmPendingAction() async {
+    final action = pendingConfirmation;
+    if (action == null) return;
+    setState(() => pendingConfirmation = null);
+    if (action == 'unfriend') {
+      await act(() => GCSocialBackend.unfriend(widget.profile.id));
+    } else if (action == 'block') {
+      await act(() => GCSocialBackend.blockUser(widget.profile.id));
+    }
   }
 
   @override
@@ -168,12 +168,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
                     });
                   },
             icon: const Icon(Icons.chat_bubble_outline), label: const Text('Message')),
-          button('Unfriend', () async {
-            if (await confirm('Unfriend ${widget.profile.fullName}?',
-              'This removes the friendship and messaging access. You can send a new request later.', 'Unfriend')) {
-              act(() => GCSocialBackend.unfriend(widget.profile.id));
-            }
-          }, outlined: true),
+          button('Unfriend', () => requestConfirmation('unfriend'), outlined: true),
         ]),
       ] else if (isIncoming)
         Wrap(spacing: 10, children: [
@@ -190,13 +185,42 @@ class _GCFriendActionsState extends State<GCFriendActions> {
           () => act(() => GCSocialBackend.sendFriendRequest(widget.profile.id))),
       if (!blockedEitherWay)
         TextButton(
-          onPressed: busy ? null : () async {
-            if (await confirm('Block ${widget.profile.fullName}?',
-              'They will not be able to send you friend requests or message you. Your friendship, if any, will be removed.', 'Block')) {
-              act(() => GCSocialBackend.blockUser(widget.profile.id));
-            }
-          },
+          onPressed: busy ? null : () => requestConfirmation('block'),
           child: const Text('Block account', style: TextStyle(color: Color(0xFFFF8A9A)))),
+      if (pendingConfirmation != null)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2A1A25),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFF8A9A).withValues(alpha: .25)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              pendingConfirmation == 'block' ? 'Block ${widget.profile.fullName}?' : 'Unfriend ${widget.profile.fullName}?',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              pendingConfirmation == 'block'
+                  ? 'They will no longer be able to contact you on GC.'
+                  : 'Messaging access will be removed. You can send a new request later.',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              TextButton(onPressed: busy ? null : () => setState(() => pendingConfirmation = null), child: const Text('Cancel')),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
+                onPressed: busy ? null : confirmPendingAction,
+                child: Text(pendingConfirmation == 'block' ? 'Block' : 'Unfriend'),
+              ),
+            ]),
+          ]),
+        ),
       if (busy) const Padding(padding: EdgeInsets.only(top: 8),
         child: LinearProgressIndicator(minHeight: 2)),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 8),
