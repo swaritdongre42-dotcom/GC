@@ -20,7 +20,16 @@ create policy "GC senders unsend their own messages"
     )
   );
 
-do $$
+drop policy if exists "GC users remove their own chat media" on storage.objects;
+create policy "GC users remove their own chat media"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'gc-chat-media'
+    and (storage.foldername(name))[2] = auth.uid()::text
+    and public.gc_is_conversation_member(((storage.foldername(name))[1])::uuid)
+  );
+
+do $
 begin
   alter publication supabase_realtime add table public.gc_messages;
 exception
