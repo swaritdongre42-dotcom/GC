@@ -27,34 +27,20 @@ create policy "GC users remove their own chat media"
     bucket_id = 'gc-chat-media'
     and (storage.foldername(name))[2] = auth.uid()::text
     and case
-      when (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  );
-
-do $
-begin
-  alter publication supabase_realtime add table public.gc_messages;
-exception
-  when duplicate_object then null;
-  when undefined_object then null;
-end;
-$$;
-
-notify pgrst, 'reload schema';
-commit;
-
+      when (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       then public.gc_is_conversation_member(((storage.foldername(name))[1])::uuid)
       else false
     end
   );
 
-do $
+do $gc_realtime$
 begin
   alter publication supabase_realtime add table public.gc_messages;
 exception
   when duplicate_object then null;
   when undefined_object then null;
 end;
-$$;
+$gc_realtime$;
 
 notify pgrst, 'reload schema';
 commit;
