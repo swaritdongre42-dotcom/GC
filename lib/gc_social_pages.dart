@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
@@ -428,19 +429,41 @@ class _GCChatsPageState extends State<GCChatsPage> {
                         future: GCBackend.fetchProfile(otherId),
                         builder: (context, personSnapshot) {
                           final person = personSnapshot.data;
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundImage: person?.avatarUrl == null ? null : NetworkImage(person!.avatarUrl!),
-                              child: person?.avatarUrl == null ? const Icon(Icons.person_outline) : null,
+                          return Container(
+                            margin: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF171625),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: Colors.white.withValues(alpha: .045)),
                             ),
-                            title: Text(person?.fullName ?? 'Loading…', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text(conversation.lastMessagePreview ?? person?.handle ?? ' ', style: const TextStyle(color: Colors.white60)),
-                            trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-                            onTap: person == null ? null : () {
-                              Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => GCConversationPage(conversation: conversation, otherPerson: person, onOpenProfile: widget.onOpenProfile),
-                              ));
-                            },
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                              leading: CircleAvatar(
+                                radius: 24,
+                                backgroundColor: const Color(0xFF29223B),
+                                backgroundImage: person?.avatarUrl == null ? null : NetworkImage(person!.avatarUrl!),
+                                child: person?.avatarUrl == null
+                                    ? const Icon(Icons.person_outline, color: Color(0xFFD8B4FE))
+                                    : null,
+                              ),
+                              title: Text(person?.fullName ?? 'Loading…', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text(
+                                conversation.lastMessagePreview ?? person?.handle ?? ' ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white60),
+                              ),
+                              trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+                              onTap: person == null ? null : () {
+                                Navigator.of(context).push(MaterialPageRoute(
+                                  builder: (_) => GCConversationPage(
+                                    conversation: conversation,
+                                    otherPerson: person,
+                                    onOpenProfile: widget.onOpenProfile,
+                                  ),
+                                ));
+                              },
+                            ),
                           );
                         },
                       );
@@ -455,6 +478,44 @@ class _GCChatsPageState extends State<GCChatsPage> {
     );
   }
 }
+
+
+class _GCChatPalette {
+  final Color background;
+  final Color outgoing;
+  final Color incoming;
+  final Color accent;
+  const _GCChatPalette({
+    required this.background,
+    required this.outgoing,
+    required this.incoming,
+    required this.accent,
+  });
+}
+
+const Map<String, _GCChatPalette> _gcChatPalettes = {
+  'default': _GCChatPalette(background: Color(0xFF090912), outgoing: Color(0xFF6038A8), incoming: Color(0xFF201E30), accent: Color(0xFFD8B4FE)),
+  'violet': _GCChatPalette(background: Color(0xFF100B1C), outgoing: Color(0xFF7545C6), incoming: Color(0xFF271B3D), accent: Color(0xFFD8B4FE)),
+  'midnight': _GCChatPalette(background: Color(0xFF050B14), outgoing: Color(0xFF245C8A), incoming: Color(0xFF141D2C), accent: Color(0xFF8DD8FF)),
+  'rose': _GCChatPalette(background: Color(0xFF160C15), outgoing: Color(0xFF9C477B), incoming: Color(0xFF2C1B2A), accent: Color(0xFFFFB5D5)),
+  'ocean': _GCChatPalette(background: Color(0xFF061521), outgoing: Color(0xFF167E9C), incoming: Color(0xFF112A38), accent: Color(0xFF8BE3F2)),
+  'emerald': _GCChatPalette(background: Color(0xFF071711), outgoing: Color(0xFF247A5A), incoming: Color(0xFF14291F), accent: Color(0xFF9BE7BE)),
+  'sunset': _GCChatPalette(background: Color(0xFF1C100D), outgoing: Color(0xFFC45B37), incoming: Color(0xFF322019), accent: Color(0xFFFFC09C)),
+  'mono': _GCChatPalette(background: Color(0xFF101010), outgoing: Color(0xFF424242), incoming: Color(0xFF262626), accent: Color(0xFFE5E5E5)),
+  'cyber': _GCChatPalette(background: Color(0xFF080D1D), outgoing: Color(0xFF2563EB), incoming: Color(0xFF14213D), accent: Color(0xFF9AB8FF)),
+};
+
+String _gcChatThemeLabel(String value) => switch (value) {
+  'midnight' => 'Midnight',
+  'ocean' => 'Ocean',
+  'emerald' => 'Emerald',
+  'sunset' => 'Sunset',
+  'mono' => 'Monochrome',
+  'cyber' => 'Cyber',
+  'violet' => 'Violet',
+  'rose' => 'Rose',
+  _ => 'Classic',
+};
 
 class GCConversationPage extends StatefulWidget {
   final GCConversation conversation;
@@ -564,26 +625,21 @@ class _GCConversationPageState extends State<GCConversationPage> {
     }
   }
 
-  Color get _backgroundColor => switch (chatTheme) {
-    'violet' => const Color(0xFF100B1C),
-    'midnight' => const Color(0xFF050B14),
-    'rose' => const Color(0xFF160C15),
-    _ => const Color(0xFF090912),
-  };
+  _GCChatPalette get _palette =>
+      _gcChatPalettes[chatTheme] ?? _gcChatPalettes['default']!;
 
-  Color get _outgoingColor => switch (chatTheme) {
-    'violet' => const Color(0xFF7545C6),
-    'midnight' => const Color(0xFF245C8A),
-    'rose' => const Color(0xFF9C477B),
-    _ => const Color(0xFF6038A8),
-  };
+  Color get _backgroundColor => _palette.background;
+  Color get _outgoingColor => _palette.outgoing;
+  Color get _incomingColor => _palette.incoming;
+  Color get _accentColor => _palette.accent;
 
-  Color get _incomingColor => switch (chatTheme) {
-    'violet' => const Color(0xFF271B3D),
-    'midnight' => const Color(0xFF141D2C),
-    'rose' => const Color(0xFF2C1B2A),
-    _ => const Color(0xFF201E30),
-  };
+  String _messageTime(DateTime value) {
+    final local = value.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
+  }
 
   Future<void> _editNickname() async {
     final field = TextEditingController(text: nickname ?? '');
@@ -647,9 +703,40 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   context: context, backgroundColor: const Color(0xFF171525),
                   builder: (themeContext) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Padding(padding: EdgeInsets.all(18), child: Text('Choose chat theme', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                    for (final option in const ['default', 'violet', 'midnight', 'rose'])
-                      ListTile(title: Text(option[0].toUpperCase() + option.substring(1)), trailing: chatTheme == option ? const Icon(Icons.check, color: Color(0xFFD8B4FE)) : null,
-                        onTap: () => Navigator.pop(themeContext, option)),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(18, 0, 18, 8),
+                      child: Text(
+                        'Shared appearance · both people see the same theme',
+                        style: TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final option in const [
+                            'default', 'violet', 'midnight', 'rose',
+                            'ocean', 'emerald', 'sunset', 'mono', 'cyber',
+                          ])
+                            ActionChip(
+                              avatar: CircleAvatar(
+                                radius: 9,
+                                backgroundColor: _gcChatPalettes[option]!.accent,
+                                child: chatTheme == option
+                                    ? const Icon(Icons.check, size: 12, color: Colors.black)
+                                    : null,
+                              ),
+                              label: Text(_gcChatThemeLabel(option)),
+                              backgroundColor: chatTheme == option
+                                  ? _gcChatPalettes[option]!.incoming
+                                  : const Color(0xFF242235),
+                              onPressed: () => Navigator.pop(themeContext, option),
+                            ),
+                        ],
+                      ),
+                    ),
                     ListTile(
                       leading: const Icon(Icons.image_outlined),
                       title: const Text('Use a shared background image'),
@@ -766,6 +853,17 @@ class _GCConversationPageState extends State<GCConversationPage> {
       backgroundColor: _backgroundColor,
       appBar: AppBar(
         backgroundColor: _backgroundColor,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 4,
+        actions: [
+          IconButton(
+            tooltip: 'Chat appearance and details',
+            onPressed: _showConversationDetails,
+            icon: Icon(Icons.palette_outlined, color: _accentColor),
+          ),
+        ],
         title: InkWell(onTap: _showConversationDetails, borderRadius: BorderRadius.circular(14), child: Row(
           children: [
             CircleAvatar(
@@ -813,7 +911,9 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     ),
                   );
                 }
-                final displayRows = rows.reversed.toList(growable: false);
+                // The stream is ordered newest-first; reverse:true anchors the
+                // first item at the bottom beside the composer.
+                final displayRows = rows;
                 return Container(
                   decoration: BoxDecoration(
                     color: _backgroundColor,
@@ -830,19 +930,60 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   itemBuilder: (context, index) {
                     final message = GCMessage.fromMap(displayRows[index]);
                     final mine = message.senderId == currentId;
-                    return Align(
-                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
-                        margin: const EdgeInsets.only(bottom: 9),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: mine ? _outgoingColor : _incomingColor,
-                          borderRadius: BorderRadius.circular(17),
+                    return GestureDetector(
+                      onLongPress: message.isMedia
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: message.body ?? ''),
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Message copied'),
+                                  duration: Duration(seconds: 1),
+                                ),
+                              );
+                            },
+                      child: Align(
+                        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Container(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
+                          margin: const EdgeInsets.only(bottom: 9),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: mine ? _outgoingColor : _incomingColor,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(18),
+                              topRight: const Radius.circular(18),
+                              bottomLeft: Radius.circular(mine ? 18 : 5),
+                              bottomRight: Radius.circular(mine ? 5 : 18),
+                            ),
+                            border: Border.all(color: Colors.white.withValues(alpha: .055)),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                            children: [
+                              if (message.isMedia)
+                                _GCMediaMessage(message: message)
+                              else
+                                Text(
+                                  message.body ?? '',
+                                  style: const TextStyle(color: Colors.white, height: 1.4),
+                                ),
+                              const SizedBox(height: 5),
+                              Text(
+                                _messageTime(message.createdAt),
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: .58),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: message.isMedia
-                            ? _GCMediaMessage(message: message)
-                            : Text(message.body ?? '', style: const TextStyle(color: Colors.white, height: 1.35)),
                       ),
                     );
                   },
@@ -855,48 +996,98 @@ class _GCConversationPageState extends State<GCConversationPage> {
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                children: [
-                  PopupMenuButton<String>(
-                    tooltip: 'Attach media',
-                    enabled: !sending,
-                    icon: const Icon(Icons.add_circle_outline, color: Color(0xFFD8B4FE)),
-                    onSelected: (kind) {
-                      if (kind == 'gif') { pickMedia(video: false); }
-                      else { pickMedia(video: kind == 'video'); }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'photo', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.image_outlined), title: Text('Photo'))),
-                      PopupMenuItem(value: 'gif', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.gif), title: Text('GIF from device'))),
-                      PopupMenuItem(value: 'video', child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.videocam_outlined), title: Text('Video'))),
-                    ],
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: controller,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      onSubmitted: (_) => send(),
-                      decoration: InputDecoration(
-                        hintText: 'Message…',
-                        filled: true,
-                        fillColor: const Color(0xFF201E30),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Container(
+              decoration: BoxDecoration(
+                color: _backgroundColor,
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: .07)),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Row(
+                  children: [
+                    PopupMenuButton<String>(
+                      tooltip: 'Attach media',
+                      enabled: !sending,
+                      icon: Icon(Icons.add_circle_outline, color: _accentColor),
+                      onSelected: (kind) {
+                        if (kind == 'gif') {
+                          pickMedia(video: false);
+                        } else {
+                          pickMedia(video: kind == 'video');
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'photo',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.image_outlined),
+                            title: Text('Photo'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'gif',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.gif),
+                            title: Text('GIF from device'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'video',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.videocam_outlined),
+                            title: Text('Video'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        minLines: 1,
+                        maxLines: 5,
+                        textCapitalization: TextCapitalization.sentences,
+                        onSubmitted: (_) => send(),
+                        decoration: InputDecoration(
+                          hintText: 'Message…',
+                          filled: true,
+                          fillColor: _incomingColor,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(22),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: sending ? null : send,
-                    icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      style: IconButton.styleFrom(
+                        backgroundColor: _accentColor,
+                        foregroundColor: Colors.black,
+                        fixedSize: const Size(46, 46),
+                      ),
+                      onPressed: sending ? null : send,
+                      icon: sending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded),
+                    ),
+                  ],
+                ),
               ),
             ),
+          ),
           ),
         ],
       ),
