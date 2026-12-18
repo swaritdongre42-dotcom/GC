@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 
 import 'gc_backend.dart';
@@ -355,6 +356,7 @@ class GCChatsPage extends StatefulWidget {
 
 class _GCChatsPageState extends State<GCChatsPage> {
   late Future<List<GCConversation>> conversations;
+  RealtimeChannel? inboxChannel;
 
   @override
   void initState() {
@@ -362,6 +364,11 @@ class _GCChatsPageState extends State<GCChatsPage> {
     conversations = GCBackend.isReady
         ? GCSocialBackend.fetchConversations()
         : Future.value(<GCConversation>[]);
+    if (GCBackend.isReady) {
+      inboxChannel = GCSocialBackend.watchInboxMessages(() {
+        if (mounted) unawaited(reload());
+      });
+    }
   }
 
   Future<void> reload() async {
@@ -369,6 +376,13 @@ class _GCChatsPageState extends State<GCChatsPage> {
         ? GCSocialBackend.fetchConversations()
         : Future.value(<GCConversation>[]));
     await conversations;
+  }
+
+  @override
+  void dispose() {
+    final channel = inboxChannel;
+    if (channel != null) unawaited(GCSocialBackend.stopWatchingInbox(channel));
+    super.dispose();
   }
 
   @override
