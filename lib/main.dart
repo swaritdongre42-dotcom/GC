@@ -2825,86 +2825,141 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Widget _publicProfileContent(GCProfile value, bool canViewContent) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 34),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 92),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Center(
-                  child: GCFriendsCount(userId: value.id),
-                ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF211936), Color(0xFF12111E), Color(0xFF171525)],
               ),
-            ],
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(colors: [Color(0xFFD8B4FE), Color(0xFF7042C5)]),
+                      ),
+                      child: _ProfileAvatar(
+                        imageUrl: value.avatarUrl,
+                        initials: value.initials,
+                        size: 104,
+                      ),
+                    ),
+                    const SizedBox(width: 22),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FutureBuilder<int>(
+                            future: GCSocialBackend.fetchFriendCount(value.id),
+                            builder: (context, snapshot) => Text(
+                              snapshot.hasData ? snapshot.data.toString() : '—',
+                              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                          const Text('FRIENDS', style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.4)),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .07),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(value.isPrivate ? Icons.lock_outline : Icons.public,
+                                size: 12, color: GCApp.lilac),
+                              const SizedBox(width: 5),
+                              Text(value.isPrivate ? 'PRIVATE' : 'PUBLIC',
+                                style: const TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
+                            ]),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text(value.fullName, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: -.4)),
+                const SizedBox(height: 4),
+                Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+                if (value.bio.trim().isNotEmpty) ...[
+                  const SizedBox(height: 13),
+                  Text(value.bio, style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13)),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: 20),
-          Text(value.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 3),
-          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
-          if (value.isPrivate) ...[
-            const SizedBox(height: 9),
-            Row(children: const [
-              Icon(Icons.lock_outline, size: 14, color: GCApp.lilac),
-              SizedBox(width: 6),
-              Text('Private account', style: TextStyle(color: GCApp.lilac, fontSize: 12, fontWeight: FontWeight.w600)),
-            ]),
-          ],
-          if (value.bio.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
-          ],
-          const SizedBox(height: 20),
-          GCFriendActions(
-            profile: value,
-            onOpenProfile: (_) => Navigator.of(context).pop(),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
+            ),
+            child: GCFriendActions(
+              profile: value,
+              onOpenProfile: (_) => Navigator.of(context).pop(),
+            ),
           ),
           const SizedBox(height: 26),
-          const Divider(color: Colors.white12, height: 1),
-          const SizedBox(height: 4),
           Row(
-            children: const [
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 13),
-                    child: Icon(Icons.grid_on_rounded, color: GCApp.lilac, size: 21),
-                  ),
-                ),
+            children: [
+              const Expanded(
+                child: Text('POSTS', style: TextStyle(fontSize: 11, color: GCApp.lilac, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
               ),
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 13),
-                    child: Icon(Icons.person_pin_outlined, color: Colors.white38, size: 21),
-                  ),
-                ),
-              ),
+              Text(value.isPrivate && !canViewContent ? 'LOCKED' : '0 POSTS',
+                style: const TextStyle(fontSize: 10, color: Colors.white38, letterSpacing: 1)),
             ],
           ),
-          const Divider(color: Colors.white12, height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 38, horizontal: 20),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+            decoration: BoxDecoration(
+              color: const Color(0xFF11111C),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .055)),
+            ),
             child: Column(
               children: [
-                Icon(
-                  value.isPrivate ? Icons.lock_outline_rounded : Icons.grid_on_rounded,
-                  size: 34,
-                  color: Colors.white38,
+                Container(
+                  width: 62,
+                  height: 62,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: GCApp.primary.withValues(alpha: .14),
+                  ),
+                  child: Icon(
+                    value.isPrivate && !canViewContent ? Icons.lock_outline_rounded : Icons.grid_view_rounded,
+                    size: 28,
+                    color: Colors.white38,
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Text(
                   value.isPrivate && !canViewContent ? 'This account is private' : 'No posts yet',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Text(
                   value.isPrivate && !canViewContent
-                      ? 'Send a friend request and wait for approval to access private content.'
-                      : 'GC posts are not available yet. Your profile details and friend controls are active.',
+                      ? 'Become friends to see this profile’s private content.'
+                      : 'Posts will appear here when this person starts sharing.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
                 ),
