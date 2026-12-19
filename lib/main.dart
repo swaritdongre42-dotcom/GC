@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'firebase_options.dart';
 import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_pages.dart';
@@ -13,6 +15,11 @@ import 'gc_settings_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Firebase is initialized first so FCM can be used by the notification layer.
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   // Supabase must be ready (and any saved session restored) before the first
   // screen is built, because AuthGate decides what to show from the real session.
