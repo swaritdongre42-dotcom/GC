@@ -1561,7 +1561,6 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
