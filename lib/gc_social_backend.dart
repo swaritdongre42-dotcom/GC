@@ -321,14 +321,14 @@ class GCSocialBackend {
     }
   }
 
-  static RealtimeChannel watchInboxMessages(void Function() onMessage) {
+  static RealtimeChannel watchInboxMessages(void Function(Map<String, dynamic> message) onMessage) {
     final channel = _client.channel('gc-inbox-$_userId');
     channel
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'gc_messages',
-          callback: (_) => onMessage(),
+          callback: (payload) => onMessage(Map<String, dynamic>.from(payload.newRecord)),
         )
         .subscribe();
     return channel;
