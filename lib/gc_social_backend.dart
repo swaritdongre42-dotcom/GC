@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_social_models.dart';
+import 'gc_profile.dart';
 
 class GCSocialBackend {
   GCSocialBackend._();
@@ -133,6 +134,16 @@ class GCSocialBackend {
   static Future<int> fetchFriendCount(String userId) async {
     final value = await _client.rpc('gc_friend_count', params: {'target_user': userId});
     return (value as num).toInt();
+  }
+
+  static Future<List<GCProfile>> fetchProfileFriends(String profileId) async {
+    final rows = await _client.rpc(
+      'gc_list_profile_friends',
+      params: {'target_user': profileId},
+    );
+    return (rows as List)
+        .map((row) => GCProfile.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList(growable: false);
   }
 
   static Future<GCConversation> getOrCreateDirectConversation(String targetUserId) async {
