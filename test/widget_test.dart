@@ -292,7 +292,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Username'), 'ab');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
+      await _tapVisible(tester, find.widgetWithText(FilledButton, 'Save changes'));
       await tester.pump();
 
       expect(find.text(GCValidators.username('ab')!), findsOneWidget);
