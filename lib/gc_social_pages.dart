@@ -61,7 +61,9 @@ class GCFriendsCount extends StatelessWidget {
         ),
       ),
     );
-    return expanded ? Expanded(child: content) : content;
+    // Keep this widget's layout parent-neutral. Callers may place it inside
+    // Padding or other wrappers, so Expanded must be applied by the Row owner.
+    return content;
   }
 }
 
