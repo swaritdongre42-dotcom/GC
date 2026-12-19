@@ -2833,7 +2833,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
           Transform.translate(
             offset: const Offset(0, -48),
             child: Padding(
-              padding: const EdgeInsets.only(left: 14, right: 10, bottom: -48),
+              padding: const EdgeInsets.only(left: 14, right: 10),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
