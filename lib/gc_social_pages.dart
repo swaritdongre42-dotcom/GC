@@ -189,7 +189,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
         button('Cancel request', () => act(() => GCSocialBackend.cancelFriendRequest(
           row!['id'] as String)), outlined: true)
       else
-        button(widget.profile.isPrivate ? 'Request to follow' : 'Add friend',
+        button('Add friend',
           () => act(() => GCSocialBackend.sendFriendRequest(widget.profile.id))),
       if (!blockedEitherWay)
         TextButton(
