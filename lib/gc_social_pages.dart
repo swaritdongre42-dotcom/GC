@@ -37,20 +37,28 @@ String _safeSocialText(String? value) {
 class GCFriendsCount extends StatelessWidget {
   final String userId;
   final bool expanded;
-  const GCFriendsCount({super.key, required this.userId, this.expanded = false});
+  final VoidCallback? onTap;
+  const GCFriendsCount({super.key, required this.userId, this.expanded = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final content = FutureBuilder<int>(
       future: GCSocialBackend.fetchFriendCount(userId),
-      builder: (context, snapshot) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(snapshot.hasData ? snapshot.data.toString() : '—',
-              style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 3),
-          const Text('Friends', style: TextStyle(color: Colors.white54, fontSize: 11)),
-        ],
+      builder: (context, snapshot) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(snapshot.hasData ? snapshot.data.toString() : '—',
+                  style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              const Text('Friends', style: TextStyle(color: Colors.white54, fontSize: 11)),
+            ],
+          ),
+        ),
       ),
     );
     return expanded ? Expanded(child: content) : content;
@@ -1058,7 +1066,20 @@ class _GCConversationPageState extends State<GCConversationPage> {
               },
             ),
           ),
-          if (detailsExpanded) _buildConversationDetails(),
+          if (detailsExpanded)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom -
+                        180)
+                    .clamp(96.0, 340.0)
+                    .toDouble(),
+              ),
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: _buildConversationDetails(),
+              ),
+            ),
           if (errorText != null)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
           SafeArea(
@@ -1217,6 +1238,99 @@ class _GCVideoPlayerState extends State<_GCVideoPlayer> {
           ),
         );
       },
+    );
+  }
+}
+
+
+/// A real, read-only list of the selected account's accepted GC friends.
+class GCFriendsListPage extends StatefulWidget {
+  final String userId;
+  final String profileName;
+
+  const GCFriendsListPage({
+    super.key,
+    required this.userId,
+    required this.profileName,
+  });
+
+  @override
+  State<GCFriendsListPage> createState() => _GCFriendsListPageState();
+}
+
+class _GCFriendsListPageState extends State<GCFriendsListPage> {
+  late Future<List<GCProfile>> friends;
+
+  @override
+  void initState() {
+    super.initState();
+    friends = GCSocialBackend.fetchProfileFriends(widget.userId);
+  }
+
+  Future<void> reload() async {
+    final next = GCSocialBackend.fetchProfileFriends(widget.userId);
+    setState(() => friends = next);
+    await next;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF090912),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF090912),
+        title: Text("${widget.profileName}'s friends"),
+      ),
+      body: FutureBuilder<List<GCProfile>>(
+        future: friends,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: Color(0xFFD8B4FE)));
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Could not load friends. Please try again.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white60)),
+              ),
+            );
+          }
+          final people = snapshot.data ?? const <GCProfile>[];
+          if (people.isEmpty) {
+            return const Center(
+              child: Text('No friends to show yet.',
+                  style: TextStyle(color: Colors.white54)),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: reload,
+            color: const Color(0xFFD8B4FE),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              itemCount: people.length,
+              separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+              itemBuilder: (context, index) {
+                final person = people[index];
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+                  leading: CircleAvatar(
+                    radius: 23,
+                    backgroundColor: const Color(0xFF29223B),
+                    backgroundImage: person.avatarUrl == null ? null : NetworkImage(person.avatarUrl!),
+                    child: person.avatarUrl == null
+                        ? Text(person.initials, style: const TextStyle(color: Color(0xFFD8B4FE)))
+                        : null,
+                  ),
+                  title: Text(person.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(person.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }
