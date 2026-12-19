@@ -2788,7 +2788,7 @@ class _GCProfileBanner extends StatelessWidget {
         image: profile.bannerUrl == null ? null : DecorationImage(
           image: NetworkImage(profile.bannerUrl!),
           fit: BoxFit.cover,
-          onError: (_, __) {},
+          onError: (_, _) {},
         ),
         border: Border.all(color: GCApp.lilac.withValues(alpha: .24)),
         boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 28, spreadRadius: -8)],
@@ -3777,7 +3777,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                                 colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)])))
                             : widget.profile.bannerUrl != null
                                 ? Image.network(widget.profile.bannerUrl!, fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(color: GCApp.surface))
+                                    errorBuilder: (_, _, _) => Container(color: GCApp.surface))
                                 : Container(decoration: BoxDecoration(gradient: LinearGradient(
                                     colors: _GCProfileBanner._palettes[selectedBannerStyle] ?? _GCProfileBanner._palettes['aurora']!))),
                   ),
