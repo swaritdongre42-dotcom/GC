@@ -2560,6 +2560,7 @@ class _UserSearchPageState extends State<UserSearchPage> {
   }
 
   Future<void> search(String rawQuery) async {
+    _searchDebounce?.cancel();
     final query = rawQuery.trim();
     final id = ++requestId;
     if (query.length < 2) {
@@ -2601,6 +2602,7 @@ class _UserSearchPageState extends State<UserSearchPage> {
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
+    requestId++; // Ignore any result from the previous typed query immediately.
     final query = value.trim();
     if (query.length < 2) {
       search(value);
