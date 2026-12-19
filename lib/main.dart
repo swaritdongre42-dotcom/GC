@@ -2550,13 +2550,14 @@ class _UserSearchPageState extends State<UserSearchPage> {
   String? errorText;
   int requestId = 0;
 
+  Timer? _searchDebounce;
+
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
-
-  Timer? _searchDebounce;
 
   Future<void> search(String rawQuery) async {
     final query = rawQuery.trim();
