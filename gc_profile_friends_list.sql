@@ -19,12 +19,6 @@ as $gc_profile_friends$
     end
   where f.status = 'accepted'
     and (f.sender_id = target_user or f.receiver_id = target_user)
-    and target_user <> auth.uid()
-      or (
-        f.status = 'accepted'
-        and (f.sender_id = target_user or f.receiver_id = target_user)
-        and target_user = auth.uid()
-      )
     and not public.gc_is_blocked_between(auth.uid(), p.id)
   order by lower(p.username);
 $gc_profile_friends$;
