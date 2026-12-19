@@ -106,6 +106,21 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
           ),
           if (savingVisibility)
             const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+          const SizedBox(height: 24),
+          const Text('YOUR CONTENT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+            child: ListTile(
+              leading: const Icon(Icons.bookmark_outline_rounded, color: Color(0xFFD8B4FE)),
+              title: const Text('Saved posts', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Posts you save are private to your account.'),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const GCSavedPostsPage()),
+              ),
+            ),
+          ),
           const SizedBox(height: 28),
           const Text('BLOCKED ACCOUNTS', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
@@ -146,6 +161,47 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
             Text(errorText!, style: const TextStyle(color: Colors.redAccent)),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+class GCSavedPostsPage extends StatelessWidget {
+  const GCSavedPostsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF090912),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF090912),
+        title: const Text('Saved posts'),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.bookmark_border_rounded, size: 48, color: Color(0xFFD8B4FE)),
+              SizedBox(height: 16),
+              Text('Your saved posts', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              SizedBox(height: 8),
+              Text(
+                'Saved posts will appear here and remain visible only to you.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54, height: 1.5),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Saving will become active when GC posts are connected to the post service.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white38, fontSize: 11, height: 1.45),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
