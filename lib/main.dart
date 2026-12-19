@@ -2764,80 +2764,50 @@ class _UserSearchPageState extends State<UserSearchPage> {
 }
 
 class _GCProfileBanner extends StatelessWidget {
-  const _GCProfileBanner();
+  final GCProfile profile;
+  const _GCProfileBanner({required this.profile});
+
+  static const Map<String, List<Color>> _palettes = {
+    'aurora': [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)],
+    'violet': [Color(0xFF7B2CBF), Color(0xFF3C096C), Color(0xFF10002B)],
+    'sunset': [Color(0xFFFF6B6B), Color(0xFF9D4EDD), Color(0xFF240046)],
+    'ocean': [Color(0xFF0077B6), Color(0xFF023E8A), Color(0xFF03045E)],
+    'mono': [Color(0xFF555555), Color(0xFF242424), Color(0xFF090909)],
+  };
 
   @override
   Widget build(BuildContext context) {
+    final colors = _palettes[profile.bannerStyle] ?? _palettes['aurora']!;
     return Container(
       width: double.infinity,
       height: 184,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)],
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+        image: profile.bannerUrl == null ? null : DecorationImage(
+          image: NetworkImage(profile.bannerUrl!),
+          fit: BoxFit.cover,
+          onError: (_, __) {},
         ),
         border: Border.all(color: GCApp.lilac.withValues(alpha: .24)),
-        boxShadow: [
-          BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 28, spreadRadius: -8),
-        ],
+        boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 28, spreadRadius: -8)],
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -38,
-            top: -68,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: GCApp.lilac.withValues(alpha: .12), width: 1.2),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 14,
-            top: -24,
-            child: Container(
-              width: 132,
-              height: 132,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: GCApp.primary.withValues(alpha: .10),
-                boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .16), blurRadius: 46, spreadRadius: 14)],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 26,
-            bottom: 24,
-            child: Icon(Icons.auto_awesome_rounded, color: GCApp.lilac.withValues(alpha: .42), size: 20),
-          ),
-          Positioned(
-            right: 32,
-            bottom: 22,
-            child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .16), size: 54),
-          ),
-          Positioned(
-            right: 24,
-            top: 22,
-            child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .48), size: 26),
-          ),
-          Positioned(
-            left: 72,
-            top: 30,
-            child: Icon(Icons.circle, color: Colors.white.withValues(alpha: .12), size: 5),
-          ),
-          Positioned(
-            left: 91,
-            top: 45,
-            child: Icon(Icons.circle, color: GCApp.lilac.withValues(alpha: .24), size: 4),
-          ),
-        ],
-      ),
+      child: Stack(children: [
+        Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Colors.black.withValues(alpha: .02), Colors.black.withValues(alpha: .30)]),
+        ))),
+        Positioned(right: -38, top: -68, child: Container(
+          width: 190, height: 190,
+          decoration: BoxDecoration(shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withValues(alpha: .14), width: 1.2)),
+        )),
+        Positioned(right: 18, top: 18, child: Icon(Icons.blur_on_rounded,
+          color: Colors.white.withValues(alpha: .30), size: 48)),
+        Positioned(left: 24, bottom: 22, child: Icon(Icons.auto_awesome_rounded,
+          color: Colors.white.withValues(alpha: .45), size: 20)),
+      ]),
     );
   }
 }
@@ -2980,7 +2950,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _GCProfileBanner(),
+          _GCProfileBanner(profile: value),
           Transform.translate(
             offset: const Offset(0, -48),
             child: Padding(
@@ -3264,7 +3234,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 18),
 
           // Cinematic profile header using only existing GC profile data.
-          const _GCProfileBanner(),
+          _GCProfileBanner(profile: profile),
           Transform.translate(
             offset: const Offset(0, -48),
             child: Padding(
@@ -3492,6 +3462,10 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   Uint8List? selectedAvatarBytes;
   String? selectedAvatarExtension;
   bool removeAvatarRequested = false;
+  String selectedBannerStyle = 'aurora';
+  Uint8List? selectedBannerBytes;
+  String? selectedBannerExtension;
+  bool removeBannerRequested = false;
   bool busy = false;
   String? errorText;
 
@@ -3501,6 +3475,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     nameController = TextEditingController(text: widget.profile.fullName);
     usernameController = TextEditingController(text: widget.profile.username);
     bioController = TextEditingController(text: widget.profile.bio);
+    selectedBannerStyle = widget.profile.bannerStyle;
   }
 
   @override
@@ -3542,6 +3517,39 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     }
   }
 
+  Future<void> pickBanner() async {
+    if (busy) return;
+    try {
+      final picked = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        maxHeight: 900,
+        imageQuality: 88,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      if (!mounted) return;
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+        setState(() => errorText = 'Choose a banner image smaller than 8 MB.');
+        return;
+      }
+      if (!{'jpg', 'jpeg', 'png', 'webp'}.contains(extension)) {
+        setState(() => errorText = 'Choose a JPG, PNG or WebP banner image.');
+        return;
+      }
+      setState(() {
+        selectedBannerBytes = bytes;
+        selectedBannerExtension = extension;
+        removeBannerRequested = false;
+        errorText = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => errorText = 'GC could not open that banner image. Try another one.');
+    }
+  }
+
   Future<void> save() async {
     if (busy) return;
 
@@ -3561,7 +3569,9 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     final textChanged = name != current.fullName ||
         username != current.username || bio != current.bio;
     final avatarChanged = selectedAvatarBytes != null || removeAvatarRequested;
-    if (!textChanged && !avatarChanged) {
+    final bannerChanged = selectedBannerBytes != null || removeBannerRequested ||
+        (widget.profile.bannerUrl == null && selectedBannerStyle != widget.profile.bannerStyle);
+    if (!textChanged && !avatarChanged && !bannerChanged) {
       Navigator.pop(context);
       return;
     }
@@ -3590,6 +3600,17 @@ class _EditProfilePageState extends State<_EditProfilePage> {
       } else if (removeAvatarRequested) {
         updated = await GCBackend.removeAvatar(current.id);
       }
+      if (selectedBannerBytes != null) {
+        updated = await GCBackend.uploadProfileBanner(
+          userId: current.id,
+          bytes: selectedBannerBytes!,
+          extension: selectedBannerExtension ?? 'jpg',
+        );
+      } else if (removeBannerRequested) {
+        updated = await GCBackend.removeProfileBanner(current.id);
+      } else if (selectedBannerStyle != current.bannerStyle && current.bannerUrl == null) {
+        updated = await GCBackend.setProfileBannerStyle(userId: current.id, style: selectedBannerStyle);
+      }
       if (!mounted) return;
       Navigator.pop(context, updated);
     } on GCException catch (error) {
@@ -3599,6 +3620,29 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         errorText = error.message;
       });
     }
+  }
+
+  Widget _bannerChoice(String label, String style, List<Color> colors) {
+    final selected = selectedBannerBytes == null && !removeBannerRequested &&
+        widget.profile.bannerUrl == null && selectedBannerStyle == style;
+    return InkWell(
+      onTap: busy ? null : () => setState(() {
+        selectedBannerStyle = style;
+        selectedBannerBytes = null;
+        selectedBannerExtension = null;
+        removeBannerRequested = false;
+      }),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? GCApp.lilac : Colors.white24, width: selected ? 1.5 : 1),
+          gradient: LinearGradient(colors: colors),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
+    );
   }
 
   InputDecoration _decoration(String label, {String? prefix, String? hint}) {
@@ -3712,6 +3756,65 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 28),
+                const SizedBox(height: 8),
+                const Text('Profile banner', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                const Text('Choose a GC design or use an image of your own.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4)),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: SizedBox(
+                    height: 132,
+                    width: double.infinity,
+                    child: selectedBannerBytes != null
+                        ? Image.memory(selectedBannerBytes!, fit: BoxFit.cover)
+                        : removeBannerRequested
+                            ? Container(decoration: const BoxDecoration(gradient: LinearGradient(
+                                colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)])))
+                            : widget.profile.bannerUrl != null
+                                ? Image.network(widget.profile.bannerUrl!, fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(color: GCApp.surface))
+                                : Container(decoration: BoxDecoration(gradient: LinearGradient(
+                                    colors: _GCProfileBanner._palettes[selectedBannerStyle] ?? _GCProfileBanner._palettes['aurora']!))),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 9,
+                  runSpacing: 9,
+                  children: [
+                    _bannerChoice('Aurora', 'aurora', const [Color(0xFF39265B), Color(0xFF0A1424)]),
+                    _bannerChoice('Violet', 'violet', const [Color(0xFF7B2CBF), Color(0xFF10002B)]),
+                    _bannerChoice('Sunset', 'sunset', const [Color(0xFFFF6B6B), Color(0xFF240046)]),
+                    _bannerChoice('Ocean', 'ocean', const [Color(0xFF0077B6), Color(0xFF03045E)]),
+                    _bannerChoice('Mono', 'mono', const [Color(0xFF555555), Color(0xFF090909)]),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : pickBanner,
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: Text(widget.profile.bannerUrl == null && selectedBannerBytes == null ? 'Upload image' : 'Replace image'),
+                    ),
+                    if (widget.profile.bannerUrl != null || selectedBannerBytes != null)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          selectedBannerBytes = null;
+                          selectedBannerExtension = null;
+                          removeBannerRequested = true;
+                          selectedBannerStyle = 'aurora';
+                        }),
+                        child: const Text('Remove image'),
+                      ),
+                  ],
+                ),
+                const Text('JPG, PNG or WebP · up to 8 MB',
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+                const SizedBox(height: 24),
                 TextField(
                   controller: nameController,
                   enabled: !busy,
