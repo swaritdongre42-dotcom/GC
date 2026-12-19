@@ -194,7 +194,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
                   onPressed: busy ? null : callback,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFD8B4FE),
-                    side: const BorderSide(color: const Color(0xFFD8B4FE), width: 1.1),
+                    side: const BorderSide(color: Color(0xFFD8B4FE), width: 1.1),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
