@@ -2806,148 +2806,106 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
 
   Widget _publicProfileContent(GCProfile value, bool canViewContent) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 34),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(18),
+            height: 154,
             decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF211936), Color(0xFF12111E), Color(0xFF171525)],
+                colors: [Color(0xFF342653), Color(0xFF17182D), Color(0xFF0D1322)],
               ),
-              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(colors: [Color(0xFFD8B4FE), Color(0xFF7042C5)]),
-                      ),
-                      child: _ProfileAvatar(
-                        imageUrl: value.avatarUrl,
-                        initials: value.initials,
-                        size: 104,
-                      ),
-                    ),
-                    const SizedBox(width: 22),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          GCFriendsCount(
-                            userId: value.id,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => GCFriendsListPage(
-                                  userId: value.id,
-                                  profileName: value.fullName,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .07),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(value.isPrivate ? Icons.lock_outline : Icons.public,
-                                size: 12, color: GCApp.lilac),
-                              const SizedBox(width: 5),
-                              Text(value.isPrivate ? 'PRIVATE' : 'PUBLIC',
-                                style: const TextStyle(fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w700)),
-                            ]),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Text(value.fullName, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: -.4)),
-                const SizedBox(height: 4),
-                Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
-                if (value.bio.trim().isNotEmpty) ...[
-                  const SizedBox(height: 13),
-                  Text(value.bio, style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13)),
-                ],
+                Positioned(right: 22, top: 20, child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .38), size: 25)),
+                Positioned(left: 24, bottom: 18, child: Icon(Icons.auto_awesome, color: GCApp.lilac.withValues(alpha: .28), size: 18)),
+                Positioned(right: 72, bottom: 24, child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .12), size: 42)),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          Transform.translate(
+            offset: const Offset(0, -48),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14, right: 10, bottom: -48),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: GCApp.background,
+                      border: Border.all(color: GCApp.lilac, width: 2),
+                    ),
+                    child: _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 104),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GCFriendsCount(
+                      userId: value.id,
+                      expanded: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => GCFriendsListPage(userId: value.id, profileName: value.fullName),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(value.fullName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+          const SizedBox(height: 4),
+          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+          if (value.bio.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(value.bio, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.5)),
+          ],
+          const SizedBox(height: 18),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: GCApp.surface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: Colors.white.withValues(alpha: .06)),
             ),
-            child: GCFriendActions(
-              profile: value,
-              onOpenProfile: (_) => Navigator.of(context).pop(),
-            ),
+            child: GCFriendActions(profile: value, onOpenProfile: (_) => Navigator.of(context).pop()),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           Row(
             children: [
-              const Expanded(
-                child: Text('POSTS', style: TextStyle(fontSize: 11, color: GCApp.lilac, letterSpacing: 1.5, fontWeight: FontWeight.w800)),
-              ),
-              Text(value.isPrivate && !canViewContent ? 'LOCKED' : '0 POSTS',
-                style: const TextStyle(fontSize: 10, color: Colors.white38, letterSpacing: 1)),
+              Icon(value.isPrivate ? Icons.lock_outline : Icons.public, size: 16, color: GCApp.lilac),
+              const SizedBox(width: 8),
+              Text(value.isPrivate ? 'Private account' : 'Public account',
+                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: const Color(0xFF11111C),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: Colors.white.withValues(alpha: .055)),
             ),
-            child: Column(
-              children: [
-                Container(
-                  width: 62,
-                  height: 62,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: GCApp.primary.withValues(alpha: .14),
-                  ),
-                  child: Icon(
-                    value.isPrivate && !canViewContent ? Icons.lock_outline_rounded : Icons.grid_view_rounded,
-                    size: 28,
-                    color: Colors.white38,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  value.isPrivate && !canViewContent ? 'This account is private' : 'No posts yet',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  value.isPrivate && !canViewContent
-                      ? 'Become friends to see this profile’s private content.'
-                      : 'Posts will appear here when this person starts sharing.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
-                ),
-              ],
+            child: Text(
+              value.isPrivate && !canViewContent
+                  ? 'This account is private. Become friends to view its private content.'
+                  : 'Posts are not available in this GC stage yet.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ),
         ],
@@ -3333,161 +3291,123 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           const SizedBox(height: 18),
 
-          // Identity and profile statistics.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFD8B4FE), Color(0xFF7042C5)],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: GCApp.primary.withValues(alpha: 0.2),
-                      blurRadius: 20,
-                    ),
-                  ],
-                ),
-                child: _ProfileAvatar(
-                  imageUrl: profile.avatarUrl,
-                  initials: profile.initials,
-                  size: 78,
-                ),
+          // Cinematic profile header using only existing GC profile data.
+          Container(
+            width: double.infinity,
+            height: 154,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF342653), Color(0xFF17182D), Color(0xFF0D1322)],
               ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Row(
-                  children: [
-                    GCFriendsCount(
+              border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
+            ),
+            child: Stack(
+              children: [
+                Positioned(right: 22, top: 20, child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .38), size: 25)),
+                Positioned(left: 24, bottom: 18, child: Icon(Icons.auto_awesome, color: GCApp.lilac.withValues(alpha: .28), size: 18)),
+                Positioned(right: 72, bottom: 24, child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .12), size: 42)),
+              ],
+            ),
+          ),
+          Transform.translate(
+            offset: const Offset(0, -48),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14, right: 10, bottom: -48),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: GCApp.background,
+                      border: Border.all(color: GCApp.lilac, width: 2),
+                      boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .22), blurRadius: 18)],
+                    ),
+                    child: _ProfileAvatar(imageUrl: profile.avatarUrl, initials: profile.initials, size: 104),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GCFriendsCount(
                       userId: profile.id,
                       expanded: true,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => GCFriendsListPage(
-                            userId: profile.id,
-                            profileName: profile.fullName,
-                          ),
+                          builder: (_) => GCFriendsListPage(userId: profile.id, profileName: profile.fullName),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            profile.fullName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            profile.handle,
-            style: const TextStyle(color: GCApp.lilac, fontSize: 12),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            profile.bio.isEmpty ? 'Add a little about yourself.' : profile.bio,
-            style: TextStyle(
-              color: profile.bio.isEmpty ? Colors.white38 : Colors.white70,
-              fontSize: 12.5,
-              height: 1.5,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Text(profile.fullName, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+          const SizedBox(height: 4),
+          Text(profile.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Text(
+            profile.bio.trim().isEmpty ? 'No bio added yet.' : profile.bio,
+            style: TextStyle(color: profile.bio.trim().isEmpty ? Colors.white38 : Colors.white70, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 40,
-                  child: FilledButton(
+                  height: 42,
+                  child: FilledButton.icon(
                     onPressed: editProfile,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Edit profile', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF302448),
+                      backgroundColor: GCApp.primary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                        side: BorderSide(color: GCApp.lilac.withValues(alpha: 0.2)),
-                      ),
-                    ),
-                    child: const Text(
-                      'Edit profile',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 10),
               Expanded(
                 child: SizedBox(
-                  height: 40,
-                  child: OutlinedButton(
+                  height: 42,
+                  child: OutlinedButton.icon(
                     onPressed: _shareProfile,
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text('Share', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: const BorderSide(color: Colors.white24),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: const Text(
-                      'Share profile',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 25),
-
-          // Highlight-style shortcuts. These are intentionally honest
-          // placeholders until the corresponding collections exist.
-          Row(
-            children: [
-              _highlight(
-                icon: Icons.emoji_events_outlined,
-                label: 'Achievements',
-                onTap: () => _showNotAvailable('Achievements'),
-              ),
-              _highlight(
-                icon: Icons.bookmark_border_rounded,
-                label: 'Saved',
-                onTap: () => setState(() => selectedContentTab = 2),
-              ),
-              _highlight(
-                icon: Icons.auto_awesome_outlined,
-                label: 'Moments',
-                onTap: () => _showNotAvailable('Moments'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 25),
-
-          // Profile content switcher.
+          const SizedBox(height: 22),
           Container(
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: Colors.white12),
-              ),
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
             ),
-            child: Row(
-              children: [
-                _contentTab(index: 0, icon: Icons.grid_on_rounded, label: 'Grid'),
-                _contentTab(index: 1, icon: Icons.view_agenda_outlined, label: 'List'),
-                _contentTab(index: 2, icon: Icons.bookmark_border_rounded, label: 'Saved'),
-              ],
+            child: const Text(
+              'Your profile is ready. Posts and saved posts will appear here when those features are implemented.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ),
-          _emptyContent(),
-
+          const SizedBox(height: 12),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: signingOut ? null : confirmLogOut,
