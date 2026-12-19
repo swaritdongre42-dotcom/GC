@@ -2844,14 +2844,17 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          FutureBuilder<int>(
-                            future: GCSocialBackend.fetchFriendCount(value.id),
-                            builder: (context, snapshot) => Text(
-                              snapshot.hasData ? snapshot.data.toString() : '—',
-                              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
+                          GCFriendsCount(
+                            userId: value.id,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => GCFriendsListPage(
+                                  userId: value.id,
+                                  profileName: value.fullName,
+                                ),
+                              ),
                             ),
                           ),
-                          const Text('FRIENDS', style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.4)),
                           const SizedBox(height: 12),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -3360,9 +3363,18 @@ class _ProfilePageState extends State<ProfilePage> {
               Expanded(
                 child: Row(
                   children: [
-                    _stat('—', 'Posts'),
-                    GCFriendsCount(userId: profile.id, expanded: true),
-                    _stat('—', 'Rank'),
+                    GCFriendsCount(
+                      userId: profile.id,
+                      expanded: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => GCFriendsListPage(
+                            userId: profile.id,
+                            profileName: profile.fullName,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
