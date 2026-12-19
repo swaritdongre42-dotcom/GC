@@ -1310,7 +1310,7 @@ class _GCFriendsListPageState extends State<GCFriendsListPage> {
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               itemCount: people.length,
-              separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+              separatorBuilder: (_, _) => const Divider(color: Colors.white10, height: 1),
               itemBuilder: (context, index) {
                 final person = people[index];
                 return ListTile(
