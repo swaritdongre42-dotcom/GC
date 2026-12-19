@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_social_models.dart';
+import 'gc_profile.dart';
 
 class GCSocialBackend {
   GCSocialBackend._();
@@ -86,13 +87,63 @@ class GCSocialBackend {
     );
   }
 
+  static Future<void> unfriend(String targetUserId) async {
+    await _client.rpc('gc_unfriend', params: {'target_user': targetUserId});
+  }
+
+  static Future<void> blockUser(String targetUserId) async {
+    await _client.rpc('gc_block_user', params: {'target_user': targetUserId});
+  }
+
+  static Future<List<String>> fetchBlockedUserIds() async {
+    final rows = await _client.from('gc_user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', _userId)
+        .order('created_at', ascending: false);
+    return rows.map((row) => row['blocked_id'] as String).toList(growable: false);
+  }
+
+  static Future<void> unblockUser(String targetUserId) async {
+    await _client.rpc('gc_unblock_user', params: {'target_user': targetUserId});
+  }
+
+  static Future<bool> isBlockedByMe(String targetUserId) async {
+    final row = await _client.from('gc_user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', _userId)
+        .eq('blocked_id', targetUserId)
+        .maybeSingle();
+    return row != null;
+  }
+
+  static Future<bool> isBlockedBetween(String targetUserId) async {
+    final value = await _client.rpc('gc_is_blocked_between', params: {
+      'user_a': _userId,
+      'user_b': targetUserId,
+    });
+    return value == true;
+  }
+
+  static Future<bool> canViewProfileContent(String profileOwnerId) async {
+    final value = await _client.rpc('gc_can_view_profile_content', params: {
+      'profile_owner': profileOwnerId,
+    });
+    return value == true;
+  }
+
   static Future<int> fetchFriendCount(String userId) async {
-    final rows = await _client
-        .from('gc_friend_requests')
-        .select('id')
-        .eq('status', 'accepted')
-        .or('sender_id.eq.$userId,receiver_id.eq.$userId');
-    return rows.length;
+    final value = await _client.rpc('gc_friend_count', params: {'target_user': userId});
+    return (value as num).toInt();
+  }
+
+  static Future<List<GCProfile>> fetchProfileFriends(String profileId) async {
+    final rows = await _client.rpc(
+      'gc_list_profile_friends',
+      params: {'target_user': profileId},
+    );
+    return (rows as List)
+        .map((row) => GCProfile.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList(growable: false);
   }
 
   static Future<GCConversation> getOrCreateDirectConversation(String targetUserId) async {
@@ -129,6 +180,57 @@ class GCSocialBackend {
       values,
       onConflict: 'conversation_id,user_id',
     );
+  }
+
+  static Future<Map<String, dynamic>?> fetchSharedChatTheme(String conversationId) async {
+    final row = await _client.from('gc_shared_chat_themes')
+        .select('preset,background_path,updated_at')
+        .eq('conversation_id', conversationId)
+        .maybeSingle();
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  static Future<void> saveSharedChatTheme({
+    required String conversationId,
+    required String preset,
+    String? backgroundPath,
+  }) async {
+    await _client.from('gc_shared_chat_themes').upsert({
+      'conversation_id': conversationId,
+      'preset': preset,
+      'background_path': backgroundPath,
+      'updated_by': _userId,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'conversation_id');
+  }
+
+  static Future<String> uploadSharedChatBackground({
+    required String conversationId,
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError('Choose an image smaller than 5 MB.');
+    }
+    final ext = extension.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    const mime = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'};
+    final contentType = mime[ext];
+    if (contentType == null) throw ArgumentError('Choose a JPG, PNG or WebP image.');
+    final path = '$conversationId/${DateTime.now().microsecondsSinceEpoch}.$ext';
+    await _client.storage.from('gc-chat-themes').uploadBinary(
+      path, bytes, fileOptions: FileOptions(contentType: contentType, upsert: false),
+    );
+    return path;
+  }
+
+  static Future<String> createSharedChatBackgroundUrl(String path) {
+    return _client.storage.from('gc-chat-themes').createSignedUrl(path, 3600);
+  }
+
+  static Stream<List<Map<String, dynamic>>> watchSharedChatTheme(String conversationId) {
+    return _client.from('gc_shared_chat_themes')
+        .stream(primaryKey: ['conversation_id'])
+        .eq('conversation_id', conversationId);
   }
 
   static Future<List<GCConversation>> fetchConversations() async {
@@ -193,6 +295,47 @@ class GCSocialBackend {
         .toList(growable: false)
         .reversed
         .toList(growable: false);
+  }
+
+  static Future<void> unsendMessage(String messageId) async {
+    final row = await _client
+        .from('gc_messages')
+        .select('media_path')
+        .eq('id', messageId)
+        .eq('sender_id', _userId)
+        .maybeSingle();
+    if (row == null) throw StateError('This message can no longer be unsent.');
+    await _client
+        .from('gc_messages')
+        .delete()
+        .eq('id', messageId)
+        .eq('sender_id', _userId);
+    final path = row['media_path'] as String?;
+    if (path != null) {
+      try {
+        await _client.storage.from('gc-chat-media').remove([path]);
+      } catch (_) {
+        // The message is already removed; an orphaned media object can be
+        // cleaned up separately if storage is temporarily unavailable.
+      }
+    }
+  }
+
+  static RealtimeChannel watchInboxMessages(void Function(Map<String, dynamic> message) onMessage) {
+    final channel = _client.channel('gc-inbox-$_userId');
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'gc_messages',
+          callback: (payload) => onMessage(Map<String, dynamic>.from(payload.newRecord)),
+        )
+        .subscribe();
+    return channel;
+  }
+
+  static Future<void> stopWatchingInbox(RealtimeChannel channel) async {
+    await _client.removeChannel(channel);
   }
 
   static Future<GCMessage> sendTextMessage({
@@ -280,6 +423,6 @@ class GCSocialBackend {
         .from('gc_messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', conversationId)
-        .order('created_at');
+        .order('created_at', ascending: false);
   }
 }

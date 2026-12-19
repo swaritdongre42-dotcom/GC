@@ -7,7 +7,6 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -78,7 +77,7 @@ class GCBackend {
   GCBackend._();
 
   static const String _profileColumns =
-      'id, username, full_name, bio, avatar_url, created_at, updated_at';
+      'id, username, full_name, bio, avatar_url, banner_url, banner_style, is_private, created_at, updated_at';
 
   static bool _initialized = false;
 
@@ -254,6 +253,12 @@ class GCBackend {
     });
   }
 
+  static Future<void> setAccountVisibility({required bool isPrivate}) async {
+    await _guard(() async {
+      await _client.rpc('gc_set_account_visibility', params: {'make_private': isPrivate});
+    });
+  }
+
   /// Uploads a new avatar to the public GC avatar bucket and saves its URL.
   /// The object path is scoped to the signed-in user's own UUID folder.
   static Future<GCProfile> uploadAvatar({
@@ -336,6 +341,71 @@ class GCBackend {
     }
     return GCProfile.fromMap(row);
   }
+
+  /// Saves one of GC's built-in profile banner designs.
+  static Future<GCProfile> setProfileBannerStyle({
+    required String userId,
+    required String style,
+  }) {
+    const allowed = {'aurora', 'violet', 'sunset', 'ocean', 'mono'};
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before changing your profile banner.');
+      }
+      if (!allowed.contains(style)) {
+        throw const GCException(GCErrorKind.generic, 'That profile banner design is not available.');
+      }
+      final row = await _client.from('profiles')
+          .update({'banner_url': null, 'banner_style': style})
+          .eq('id', userId).select(_profileColumns).maybeSingle();
+      if (row == null) {
+        throw const GCException(GCErrorKind.profileMissing, 'Your profile could not be found. Restart GC and try again.');
+      }
+      return GCProfile.fromMap(row);
+    });
+  }
+
+  /// Uploads a custom banner image and makes it the user's active banner.
+  static Future<GCProfile> uploadProfileBanner({
+    required String userId,
+    required Uint8List bytes,
+    required String extension,
+  }) {
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before changing your profile banner.');
+      }
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+        throw const GCException(GCErrorKind.generic, 'Choose a banner image smaller than 8 MB.');
+      }
+      final normalized = extension.toLowerCase().replaceAll('.', '');
+      const mimeTypes = <String, String>{
+        'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+        'png': 'image/png', 'webp': 'image/webp',
+      };
+      final contentType = mimeTypes[normalized];
+      if (contentType == null) {
+        throw const GCException(GCErrorKind.generic, 'Choose a JPG, PNG or WebP image.');
+      }
+      final path = '$userId/banner-${DateTime.now().microsecondsSinceEpoch}.$normalized';
+      await _client.storage.from('gc-profile-banners').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(contentType: contentType, cacheControl: '3600', upsert: false),
+      );
+      final url = _client.storage.from('gc-profile-banners').getPublicUrl(path);
+      final row = await _client.from('profiles')
+          .update({'banner_url': url})
+          .eq('id', userId).select(_profileColumns).maybeSingle();
+      if (row == null) {
+        throw const GCException(GCErrorKind.profileMissing, 'Your profile could not be found. Restart GC and try again.');
+      }
+      return GCProfile.fromMap(row);
+    });
+  }
+
+  /// Returns the profile to its built-in default banner.
+  static Future<GCProfile> removeProfileBanner(String userId) =>
+      setProfileBannerStyle(userId: userId, style: 'aurora');
 
   /// Searches public profiles by username or display name.
   /// Search is available only to signed-in users through the authenticated

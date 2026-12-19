@@ -257,27 +257,27 @@ void main() {
       expect(find.text('Visual edits'), findsNothing);
     });
 
-    testWidgets('Profile tab shows the profile and the real email / user ID', (tester) async {
+    testWidgets('Profile tab shows the profile and account details use the GC username as ID', (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Profile'));
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Test User'), findsOneWidget);
-     expect(find.text('@testuser'), findsNWidgets(2));
+      expect(find.text('@testuser'), findsNWidgets(2));
       expect(find.text('Testing GC.'), findsOneWidget);
       expect(find.text('Log out'), findsOneWidget);
 
-      // Open the profile's three-dot menu.
-await tester.tap(find.byTooltip('Profile menu'));
-await tester.pumpAndSettle();
-
-// Open Account information from the menu.
-await tester.tap(find.text('Account information'));
-await tester.pumpAndSettle();
+      // Profile options expand inline; account details open as a full page.
+      await tester.tap(find.byTooltip('Profile options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account details'));
+      await tester.pumpAndSettle();
 
       expect(find.text('test@example.com'), findsOneWidget);
-      expect(find.text(_testProfile.id), findsOneWidget);
+      expect(find.text('@testuser'), findsOneWidget);
+      expect(find.text(_testProfile.id), findsNothing);
+      expect(find.text('GC ID · USERNAME'), findsOneWidget);
     });
 
     testWidgets('Edit profile opens a page and validates the username', (tester) async {
@@ -292,7 +292,7 @@ await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Username'), 'ab');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
+      await _tapVisible(tester, find.widgetWithText(FilledButton, 'Save changes'));
       await tester.pump();
 
       expect(find.text(GCValidators.username('ab')!), findsOneWidget);

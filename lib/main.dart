@@ -1,17 +1,25 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'firebase_options.dart';
 import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_pages.dart';
+import 'gc_social_backend.dart';
+import 'gc_settings_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Firebase is initialized first so FCM can be used by the notification layer.
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   // Supabase must be ready (and any saved session restored) before the first
   // screen is built, because AuthGate decides what to show from the real session.
@@ -97,6 +105,9 @@ class _ProfileAvatar extends StatelessWidget {
     // Convert malformed surrogate sequences to safe replacement runes before
     // passing user-controlled initials to Flutter's text painter.
     final safeInitials = String.fromCharCodes(initials.runes);
+    if (safeInitials == '?') {
+      return Icon(Icons.person_rounded, color: GCApp.lilac, size: size * .52);
+    }
     return Center(
       child: Text(
         safeInitials,
@@ -1377,15 +1388,6 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class _SimpleAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final String title;
-  const _SimpleAppBar({required this.title});
-  @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-  @override
-  Widget build(BuildContext context) => AppBar(title: Text(title), backgroundColor: GCApp.background);
-}
-
 class HomeFeedPage extends StatefulWidget {
   final String firstName;
   final VoidCallback onOpenFriends;
@@ -1403,22 +1405,16 @@ class HomeFeedPage extends StatefulWidget {
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
   final Map<int, List<Map<String, String>>> postComments = {};
-  final List<Map<String, String>> stories = const [];
-  final Set<int> likedPosts = {};
-  final Set<int> savedPosts = {};
   Future<void> openComments(int id, String postName) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .68),
-      builder: (_) => _CommentsSheet(
-        postName: postName,
-        initialComments: List<Map<String, String>>.from(postComments[id] ?? const []),
-        onCommentsChanged: (comments) {
-          if (mounted) setState(() => postComments[id] = comments);
-        },
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _CommentsSheet(
+          postName: postName,
+          initialComments: List<Map<String, String>>.from(postComments[id] ?? const []),
+          onCommentsChanged: (comments) {
+            if (mounted) setState(() => postComments[id] = comments);
+          },
+        ),
       ),
     );
   }
@@ -1538,259 +1534,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
     ),
   );
 
-  Widget _stories() => SizedBox(
-    height: 126,
-    child: ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      scrollDirection: Axis.horizontal,
-      itemCount: stories.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 15),
-      itemBuilder: (context, index) {
-        final story = stories[index];
-        final isYou = story['kind'] == 'add';
-        return SizedBox(
-          width: 66,
-          child: Column(children: [
-            Container(
-              width: 62, height: 62, padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: index.isEven ? GCApp.lilac : const Color(0xFF9D72E8), width: 2),
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF28223D),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft, end: Alignment.bottomRight,
-                    colors: isYou
-                        ? [GCApp.surface, GCApp.background]
-                        : [const Color(0xFF573B79), const Color(0xFF17182C)],
-                  ),
-                ),
-                child: Icon(
-                  isYou ? Icons.add : (story['kind'] == 'forest' ? Icons.forest : Icons.person),
-                  color: GCApp.lilac, size: 27,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(story['name']!, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12)),
-          ]),
-        );
-      },
-    ),
-  );
 
-  Widget _dailyDrop(BuildContext context) => Container(
-    margin: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: GCApp.primary.withValues(alpha: .25)),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft, end: Alignment.bottomRight,
-        colors: [Color(0xFF2B1C48), Color(0xFF111322), Color(0xFF17132A)],
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.timer_outlined, color: Color(0xFFFFD69A)),
-                const SizedBox(width: 8),
-                const Text('DAILY DROP', style: TextStyle(
-                  color: GCApp.lilac, fontWeight: FontWeight.bold, letterSpacing: 1,
-                )),
-              ],
-            ),
-            const Text('14h 23m left', style: TextStyle(color: Colors.white54, fontSize: 11)),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const Text('Find the hidden pattern', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, fontStyle: FontStyle.italic)),
-        const SizedBox(height: 6),
-        const Text('Look closely... it’s not what you think.', style: TextStyle(color: Colors.white70)),
-        const SizedBox(height: 18),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            FilledButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DropPage())),
-              icon: const Icon(Icons.chevron_right),
-              label: const Text('View challenge'),
-              style: FilledButton.styleFrom(
-                backgroundColor: GCApp.lilac,
-                foregroundColor: const Color(0xFF21152F),
-              ),
-            ),
-            const Icon(Icons.auto_awesome, size: 42, color: Color(0xFFB887FF)),
-          ],
-        ),
-      ],
-    ),
-  );
-
-  Widget _postCard(
-    int id, String name, String handle, String message,
-    String mediaTitle, bool music, int baseLikes, int baseComments,
-  ) {
-    final isLiked = likedPosts.contains(id);
-    final isSaved = savedPosts.contains(id);
-    final commentCount = baseComments + (postComments[id]?.length ?? 0) -
-        (id == 0 ? 3 : 2);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: isSaved ? const Color(0xFF17152A) : const Color(0xFF101321),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: isSaved
-            ? GCApp.lilac.withValues(alpha: .28)
-            : Colors.white.withValues(alpha: .07)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            const CircleAvatar(
-              radius: 21,
-              backgroundColor: Color(0xFF48316B),
-              child: Icon(Icons.person, color: GCApp.lilac),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$name ✦', style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('$handle  ·  2h', style: const TextStyle(color: Colors.white54, fontSize: 11)),
-              ],
-            )),
-            IconButton(
-              tooltip: isSaved ? 'Unsave post' : 'Save post',
-              onPressed: () => setState(() {
-                if (isSaved) {
-                  savedPosts.remove(id);
-                } else {
-                  savedPosts.add(id);
-                }
-              }),
-              icon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
-                child: Icon(
-                  isSaved ? Icons.bookmark : Icons.bookmark_border,
-                  key: ValueKey(isSaved),
-                  color: isSaved ? GCApp.lilac : Colors.white54,
-                ),
-              ),
-            ),
-            const Icon(Icons.more_horiz, color: Colors.white54),
-          ]),
-          const SizedBox(height: 14),
-          Text(message, style: const TextStyle(height: 1.45)),
-          const SizedBox(height: 13),
-          Container(
-            height: 150,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: music
-                    ? [const Color(0xFF563A78), const Color(0xFF20243D), const Color(0xFFB05B91)]
-                    : [const Color(0xFF322354), const Color(0xFF151A31)],
-              ),
-            ),
-            child: Stack(children: [
-              Positioned(
-                right: 18, top: 15,
-                child: Icon(music ? Icons.graphic_eq : Icons.auto_awesome, size: 46, color: Colors.white24),
-              ),
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(mediaTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-                ),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 10),
-          Row(children: [
-            IconButton(
-              tooltip: isLiked ? 'Unlike post' : 'Like post',
-              onPressed: () => setState(() {
-                if (isLiked) {
-                  likedPosts.remove(id);
-                } else {
-                  likedPosts.add(id);
-                }
-              }),
-              icon: AnimatedScale(
-                scale: isLiked ? 1.18 : 1,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutBack,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
-                  child: Icon(
-                    isLiked ? Icons.favorite : Icons.favorite_border,
-                    key: ValueKey(isLiked),
-                    color: isLiked ? const Color(0xFFFF7AAE) : Colors.white70,
-                  ),
-                ),
-              ),
-            ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: Text('${baseLikes + (isLiked ? 1 : 0)}',
-                key: ValueKey(baseLikes + (isLiked ? 1 : 0)),
-                style: const TextStyle(color: Colors.white70)),
-            ),
-            IconButton(
-              tooltip: 'Comments',
-              onPressed: () => openComments(id, name),
-              icon: const Icon(Icons.mode_comment_outlined, color: Colors.white70),
-            ),
-            GestureDetector(
-              onTap: () => openComments(id, name),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-                child: Text('$commentCount', style: const TextStyle(color: Colors.white70)),
-              ),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Copy post text to share',
-              onPressed: () => sharePost(name, message),
-              icon: const Icon(Icons.share_outlined, color: Colors.white70),
-            ),
-          ]),
-          if (isSaved)
-            const Padding(
-              padding: EdgeInsets.only(left: 8, bottom: 3),
-              child: Text('Saved to your collection', style: TextStyle(color: GCApp.lilac, fontSize: 11)),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class _CommentsSheet extends StatefulWidget {
@@ -1832,17 +1576,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: .78,
-      minChildSize: .42,
-      maxChildSize: .94,
-      expand: false,
-      builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF111321),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: Color(0x334B3A70))),
-        ),
+    return Scaffold(
+      backgroundColor: const Color(0xFF111321),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF111321),
+        title: Text('Comments on ${widget.postName}'),
+      ),
+      body: SafeArea(
         child: Column(children: [
           const SizedBox(height: 11),
           Container(width: 42, height: 4, decoration: BoxDecoration(
@@ -1858,14 +1598,14 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 const SizedBox(height: 4),
                 Text('Comments on ${widget.postName}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
               ])),
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
             ]),
           ),
           const Divider(height: 1, color: Colors.white12),
           Expanded(child: comments.isEmpty
             ? const Center(child: Text('No comments yet. Start the conversation.', style: TextStyle(color: Colors.white60)))
             : ListView.builder(
-                controller: scrollController,
+
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
                 itemCount: comments.length,
                 itemBuilder: (context, index) {
@@ -1989,23 +1729,8 @@ class DropPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (dialogContext) => AlertDialog(
-                      backgroundColor: GCApp.surface,
-                      title: const Text('Daily Drop'),
-                      content: const Text(
-                        'The daily challenge system will be connected in a later stage.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext),
-                          child: const Text('Close'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  child: const Text('Explore today’s drop'),
+                  onPressed: null,
+                  child: const Text('Daily challenges · Coming soon'),
                 ),
               ],
             ),
@@ -2831,16 +2556,21 @@ class _UserSearchPageState extends State<UserSearchPage> {
   String? errorText;
   int requestId = 0;
 
+  Timer? _searchDebounce;
+
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
 
   Future<void> search(String rawQuery) async {
+    _searchDebounce?.cancel();
     final query = rawQuery.trim();
     final id = ++requestId;
     if (query.length < 2) {
+      if (!mounted) return;
       setState(() {
         results = const [];
         searched = false;
@@ -2876,6 +2606,24 @@ class _UserSearchPageState extends State<UserSearchPage> {
     }
   }
 
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    requestId++; // Ignore any result from the previous typed query immediately.
+    final query = value.trim();
+    if (query.length < 2) {
+      search(value);
+      return;
+    }
+    setState(() {
+      loading = true;
+      searched = true;
+      errorText = null;
+    });
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) unawaited(search(value));
+    });
+  }
+
   void openProfile(GCProfile profile) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -2902,17 +2650,20 @@ class _UserSearchPageState extends State<UserSearchPage> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 onSubmitted: search,
-                onChanged: (value) {
-                  if (value.trim().length < 2) search(value);
-                },
+                onChanged: _onSearchChanged,
                 decoration: InputDecoration(
                   hintText: 'Search GC ID (@username) or name',
                   prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: IconButton(
-                    tooltip: 'Search',
-                    onPressed: () => search(controller.text),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                  ),
+                  suffixIcon: controller.text.isEmpty
+                      ? const Icon(Icons.keyboard_rounded, color: Colors.white38)
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            controller.clear();
+                            _onSearchChanged('');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                   filled: true,
                   fillColor: GCApp.surface,
                   border: OutlineInputBorder(
@@ -3012,6 +2763,55 @@ class _UserSearchPageState extends State<UserSearchPage> {
   }
 }
 
+class _GCProfileBanner extends StatelessWidget {
+  final GCProfile profile;
+  const _GCProfileBanner({required this.profile});
+
+  static const Map<String, List<Color>> _palettes = {
+    'aurora': [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)],
+    'violet': [Color(0xFF7B2CBF), Color(0xFF3C096C), Color(0xFF10002B)],
+    'sunset': [Color(0xFFFF6B6B), Color(0xFF9D4EDD), Color(0xFF240046)],
+    'ocean': [Color(0xFF0077B6), Color(0xFF023E8A), Color(0xFF03045E)],
+    'mono': [Color(0xFF555555), Color(0xFF242424), Color(0xFF090909)],
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _palettes[profile.bannerStyle] ?? _palettes['aurora']!;
+    return Container(
+      width: double.infinity,
+      height: 184,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+        image: profile.bannerUrl == null ? null : DecorationImage(
+          image: NetworkImage(profile.bannerUrl!),
+          fit: BoxFit.cover,
+          onError: (_, _) {},
+        ),
+        border: Border.all(color: GCApp.lilac.withValues(alpha: .24)),
+        boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 28, spreadRadius: -8)],
+      ),
+      child: Stack(children: [
+        Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Colors.black.withValues(alpha: .02), Colors.black.withValues(alpha: .30)]),
+        ))),
+        Positioned(right: -38, top: -68, child: Container(
+          width: 190, height: 190,
+          decoration: BoxDecoration(shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withValues(alpha: .14), width: 1.2)),
+        )),
+        Positioned(right: 18, top: 18, child: Icon(Icons.blur_on_rounded,
+          color: Colors.white.withValues(alpha: .30), size: 48)),
+        Positioned(left: 24, bottom: 22, child: Icon(Icons.auto_awesome_rounded,
+          color: Colors.white.withValues(alpha: .45), size: 20)),
+      ]),
+    );
+  }
+}
+
 class PublicProfilePage extends StatefulWidget {
   final String username;
 
@@ -3024,6 +2824,7 @@ class PublicProfilePage extends StatefulWidget {
 class _PublicProfilePageState extends State<PublicProfilePage> {
   GCProfile? profile;
   bool loading = true;
+  bool canViewPrivateContent = true;
   String? errorText;
 
   @override
@@ -3032,12 +2833,57 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
     loadProfile();
   }
 
+  Future<void> _confirmBlockProfile(GCProfile value) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1929),
+        title: Text('Block ${value.fullName}?'),
+        content: const Text(
+          'They will no longer be able to contact you on GC. You can unblock this account later from its profile.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Block account'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await GCSocialBackend.blockUser(value.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${value.fullName} has been blocked.')),
+      );
+      setState(() {});
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not block account: $error')),
+      );
+    }
+  }
+
   Future<void> loadProfile() async {
     try {
       final loaded = await GCBackend.fetchPublicProfile(widget.username);
+      var canView = loaded == null || !loaded.isPrivate;
+      if (loaded != null && loaded.isPrivate) {
+        try {
+          canView = await GCSocialBackend.canViewProfileContent(loaded.id);
+        } catch (_) {
+          canView = false;
+        }
+      }
       if (!mounted) return;
       setState(() {
         profile = loaded;
+        canViewPrivateContent = canView;
         loading = false;
       });
     } on GCException catch (error) {
@@ -3056,6 +2902,28 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       appBar: AppBar(
         backgroundColor: GCApp.background,
         title: const Text('Profile'),
+        actions: [
+          if (profile != null && profile!.id != GCBackend.currentUser?.id)
+            PopupMenuButton<String>(
+              tooltip: 'Profile options',
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (value) {
+                if (value == 'block') _confirmBlockProfile(profile!);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'block',
+                  child: Row(
+                    children: [
+                      Icon(Icons.block_rounded, color: Color(0xFFFF8A9A), size: 19),
+                      SizedBox(width: 10),
+                      Text('Block account', style: TextStyle(color: Color(0xFFFF8A9A))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -3070,45 +2938,97 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                   : profile == null
                       ? const Text('This profile is no longer available.',
                           style: TextStyle(color: Colors.white54))
-                      : _publicProfileContent(profile!),
+                      : _publicProfileContent(profile!, canViewPrivateContent),
         ),
       ),
     );
   }
 
-  Widget _publicProfileContent(GCProfile value) {
+  Widget _publicProfileContent(GCProfile value, bool canViewContent) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 92),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Center(
-                  child: GCFriendsCount(userId: value.id),
-                ),
+          _GCProfileBanner(profile: value),
+          Transform.translate(
+            offset: const Offset(0, -48),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14, right: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: GCApp.background,
+                      border: Border.all(color: GCApp.lilac, width: 2),
+                    ),
+                    child: _ProfileAvatar(imageUrl: value.avatarUrl, initials: value.initials, size: 104),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GCFriendsCount(
+                      userId: value.id,
+                      expanded: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => GCFriendsListPage(userId: value.id, profileName: value.fullName),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(value.fullName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+          const SizedBox(height: 4),
+          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+          if (value.bio.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(value.bio, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.5)),
+          ],
+          const SizedBox(height: 18),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
+            ),
+            child: GCFriendActions(profile: value, onOpenProfile: (_) => Navigator.of(context).pop()),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Icon(value.isPrivate ? Icons.lock_outline : Icons.public, size: 16, color: GCApp.lilac),
+              const SizedBox(width: 8),
+              Text(value.isPrivate ? 'Private account' : 'Public account',
+                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
             ],
           ),
-          const SizedBox(height: 20),
-          Text(value.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 3),
-          Text(value.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14)),
-          if (value.bio.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(value.bio, style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14)),
-          ],
-          const SizedBox(height: 20),
-          GCFriendActions(
-            profile: value,
-            onOpenProfile: (_) => Navigator.of(context).pop(),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF11111C),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: .055)),
+            ),
+            child: Text(
+              value.isPrivate && !canViewContent
+                  ? 'This account is private. Become friends to view its private content.'
+                  : 'Posts are not available in this GC stage yet.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
+            ),
           ),
-          const SizedBox(height: 24),
-          const Divider(color: Colors.white12, height: 1),
         ],
       ),
     );
@@ -3133,6 +3053,8 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool signingOut = false;
+  bool profileMenuExpanded = false;
+  bool confirmLogoutExpanded = false;
   int selectedContentTab = 0;
 
   Future<void> editProfile() async {
@@ -3149,124 +3071,36 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _accountRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-          const SizedBox(height: 2),
-          SelectableText(value, style: const TextStyle(color: Colors.white)),
-        ],
+  Future<void> showAccountInfo() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _GCAccountDetailsPage(profile: widget.profile, email: widget.email),
       ),
     );
   }
 
-  String _formatDate(DateTime date) {
-    final local = date.toLocal();
-    final month = local.month.toString().padLeft(2, '0');
-    final day = local.day.toString().padLeft(2, '0');
-    return '${local.year}-$month-$day';
-  }
-
-  void showAccountInfo() {
-    final profile = widget.profile;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Account information'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _accountRow('Email', widget.email.isEmpty ? 'Not available' : widget.email),
-              _accountRow('User ID', profile.id),
-              _accountRow('Username', profile.handle),
-              _accountRow('Account type', 'Personal'),
-              _accountRow('Sign-in method', 'Email and password'),
-              if (profile.createdAt != null)
-                _accountRow('Profile created', _formatDate(profile.createdAt!)),
-            ],
-          ),
+  Future<void> showSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => GCSettingsPage(
+          profile: widget.profile,
+          onProfileChanged: widget.onProfileChanged,
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: profile.id));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('User ID copied.')),
-              );
-            },
-            child: const Text('Copy user ID'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
 
-  void showSettings() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Settings'),
-        content: const Text(
-          'Settings will be available in a later GC development stage.',
-          style: TextStyle(color: Colors.white70, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
+  void confirmLogOut() {
+    setState(() => confirmLogoutExpanded = !confirmLogoutExpanded);
   }
 
-  Future<void> confirmLogOut() async {
+  Future<void> _performLogOut() async {
     if (signingOut) return;
-
-    final shouldLogOut = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: GCApp.surface,
-        title: const Text('Log out?'),
-        content: const Text(
-          'You’ll need to sign in again to use GC on this device.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldLogOut != true || !mounted) return;
-    setState(() => signingOut = true);
+    setState(() { signingOut = true; confirmLogoutExpanded = false; });
     await _gcSignOut(context);
     if (mounted) setState(() => signingOut = false);
   }
 
-  void _showNotAvailable(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature will be available in a later GC stage.')),
-    );
-  }
 
   Future<void> _shareProfile() async {
     await Clipboard.setData(
@@ -3295,174 +3129,6 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Widget _stat(String value, String label) {
-    return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white54, fontSize: 11),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _highlight({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          children: [
-            Container(
-              width: 66,
-              height: 66,
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: GCApp.lilac.withValues(alpha: 0.55),
-                  width: 1.4,
-                ),
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF211B35),
-                  border: Border.all(color: GCApp.primary.withValues(alpha: 0.18)),
-                ),
-                child: Icon(icon, color: GCApp.lilac, size: 25),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _contentTab({
-    required int index,
-    required IconData icon,
-    required String label,
-  }) {
-    final selected = selectedContentTab == index;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => selectedContentTab = index),
-        child: Container(
-          height: 48,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: selected ? GCApp.lilac : Colors.transparent,
-                width: 2,
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 17, color: selected ? GCApp.lilac : Colors.white38),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : Colors.white38,
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _emptyContent() {
-    final details = switch (selectedContentTab) {
-      0 => (
-          Icons.grid_on_rounded,
-          'Nothing here yet',
-          'Your posts will appear here when you start sharing.',
-        ),
-      1 => (
-          Icons.view_agenda_outlined,
-          'Your story starts here',
-          'Shared moments and updates will appear in this view.',
-        ),
-      _ => (
-          Icons.bookmark_border_rounded,
-          'No saved posts',
-          'Posts you save will be collected here for later.',
-        ),
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 42),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 62,
-            height: 62,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: GCApp.primary.withValues(alpha: 0.13),
-              border: Border.all(color: GCApp.lilac.withValues(alpha: 0.18)),
-            ),
-            child: Icon(details.$1, color: GCApp.lilac, size: 27),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            details.$2,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            details.$3,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
-          ),
-          if (selectedContentTab != 2) ...[
-            const SizedBox(height: 18),
-            OutlinedButton.icon(
-              onPressed: () => _showNotAvailable('Post creation'),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('Create a post'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: GCApp.lilac,
-                side: BorderSide(color: GCApp.lilac.withValues(alpha: 0.4)),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
@@ -3488,201 +3154,183 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               IconButton(
-                tooltip: 'Create',
-                onPressed: () => _showNotAvailable('Create'),
-                icon: const Icon(Icons.add_box_outlined, color: Colors.white),
+                tooltip: 'Profile options',
+                onPressed: () => setState(() => profileMenuExpanded = !profileMenuExpanded),
+                icon: Icon(profileMenuExpanded ? Icons.close_rounded : Icons.more_horiz_rounded, color: Colors.white),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Profile menu',
+            ],
+          ),
+          if (profileMenuExpanded)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
                 color: GCApp.surface,
-                onSelected: _onMenuSelected,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'account',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.manage_accounts_outlined),
-                      title: Text('Account information'),
-                    ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: .06)),
+              ),
+              child: Column(children: [
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
+                    title: const Text('Account details'),
+                    onTap: () => _onMenuSelected('account'),
                   ),
-                  PopupMenuItem(
-                    value: 'settings',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.settings_outlined),
-                      title: Text('Settings'),
-                    ),
+                ),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.settings_outlined, color: GCApp.lilac),
+                    title: const Text('Settings and privacy'),
+                    onTap: () => _onMenuSelected('settings'),
                   ),
-                  PopupMenuItem(
-                    value: 'support',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.help_outline_rounded),
-                      title: Text('Help and support'),
-                    ),
+                ),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.help_outline_rounded, color: GCApp.lilac),
+                    title: const Text('Help and support'),
+                    onTap: () => _onMenuSelected('support'),
                   ),
-                  PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'logout',
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
-                      title: Text('Log out'),
+                ),
+                Material(
+                  color: GCApp.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ListTile(
+                    leading: const Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
+                    title: const Text('Log out', style: TextStyle(color: Color(0xFFFF8A9A))),
+                    onTap: confirmLogOut,
+                  ),
+                ),
+              ]),
+            ),
+          if (confirmLogoutExpanded)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2A1A25),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: const Color(0xFFFF8A9A).withValues(alpha: .25)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Log out of GC?', style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 5),
+                const Text('You will need to sign in again on this device.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Row(children: [
+                  TextButton(onPressed: () => setState(() => confirmLogoutExpanded = false), child: const Text('Cancel')),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: signingOut ? null : _performLogOut,
+                    child: Text(signingOut ? 'Logging out…' : 'Log out'),
+                  ),
+                ]),
+              ]),
+            ),
+          const SizedBox(height: 18),
+
+          // Cinematic profile header using only existing GC profile data.
+          _GCProfileBanner(profile: profile),
+          Transform.translate(
+            offset: const Offset(0, -48),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14, right: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: GCApp.background,
+                      border: Border.all(color: GCApp.lilac, width: 2),
+                      boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .22), blurRadius: 18)],
+                    ),
+                    child: _ProfileAvatar(imageUrl: profile.avatarUrl, initials: profile.initials, size: 104),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: GCFriendsCount(
+                      userId: profile.id,
+                      expanded: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => GCFriendsListPage(userId: profile.id, profileName: profile.fullName),
+                        ),
+                      ),
                     ),
                   ),
                 ],
-                icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
               ),
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          // Identity and profile statistics.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFD8B4FE), Color(0xFF7042C5)],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: GCApp.primary.withValues(alpha: 0.2),
-                      blurRadius: 20,
-                    ),
-                  ],
-                ),
-                child: _ProfileAvatar(
-                  imageUrl: profile.avatarUrl,
-                  initials: profile.initials,
-                  size: 78,
-                ),
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Row(
-                  children: [
-                    _stat('—', 'Posts'),
-                    GCFriendsCount(userId: profile.id, expanded: true),
-                    _stat('—', 'Rank'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            profile.fullName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            profile.handle,
-            style: const TextStyle(color: GCApp.lilac, fontSize: 12),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            profile.bio.isEmpty ? 'Add a little about yourself.' : profile.bio,
-            style: TextStyle(
-              color: profile.bio.isEmpty ? Colors.white38 : Colors.white70,
-              fontSize: 12.5,
-              height: 1.5,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Text(profile.fullName, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -.5)),
+          const SizedBox(height: 4),
+          Text(profile.handle, style: const TextStyle(color: GCApp.lilac, fontSize: 14, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Text(
+            profile.bio.trim().isEmpty ? 'No bio added yet.' : profile.bio,
+            style: TextStyle(color: profile.bio.trim().isEmpty ? Colors.white38 : Colors.white70, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 18),
           Row(
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 40,
-                  child: FilledButton(
+                  height: 42,
+                  child: FilledButton.icon(
                     onPressed: editProfile,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Edit profile', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF302448),
+                      backgroundColor: GCApp.primary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                        side: BorderSide(color: GCApp.lilac.withValues(alpha: 0.2)),
-                      ),
-                    ),
-                    child: const Text(
-                      'Edit profile',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 10),
               Expanded(
                 child: SizedBox(
-                  height: 40,
-                  child: OutlinedButton(
+                  height: 42,
+                  child: OutlinedButton.icon(
                     onPressed: _shareProfile,
+                    icon: const Icon(Icons.share_outlined, size: 16),
+                    label: const Text('Share', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: const BorderSide(color: Colors.white24),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: const Text(
-                      'Share profile',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 25),
-
-          // Highlight-style shortcuts. These are intentionally honest
-          // placeholders until the corresponding collections exist.
-          Row(
-            children: [
-              _highlight(
-                icon: Icons.emoji_events_outlined,
-                label: 'Achievements',
-                onTap: () => _showNotAvailable('Achievements'),
-              ),
-              _highlight(
-                icon: Icons.bookmark_border_rounded,
-                label: 'Saved',
-                onTap: () => setState(() => selectedContentTab = 2),
-              ),
-              _highlight(
-                icon: Icons.auto_awesome_outlined,
-                label: 'Moments',
-                onTap: () => _showNotAvailable('Moments'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 25),
-
-          // Profile content switcher.
+          const SizedBox(height: 22),
           Container(
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: Colors.white12),
-              ),
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
             ),
-            child: Row(
-              children: [
-                _contentTab(index: 0, icon: Icons.grid_on_rounded, label: 'Grid'),
-                _contentTab(index: 1, icon: Icons.view_agenda_outlined, label: 'List'),
-                _contentTab(index: 2, icon: Icons.bookmark_border_rounded, label: 'Saved'),
-              ],
+            child: const Text(
+              'Your profile is ready. Posts and saved posts will appear here when those features are implemented.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
             ),
           ),
-          _emptyContent(),
-
+          const SizedBox(height: 12),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: signingOut ? null : confirmLogOut,
@@ -3716,6 +3364,86 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+class _GCAccountDetailsPage extends StatelessWidget {
+  final GCProfile profile;
+  final String email;
+  const _GCAccountDetailsPage({required this.profile, required this.email});
+
+  String _date(DateTime value) {
+    final local = value.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: const TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.1)),
+          const SizedBox(height: 5),
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: GCApp.background,
+      appBar: AppBar(
+        backgroundColor: GCApp.background,
+        title: const Text('Account details'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: GCApp.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: .06)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row('GC ID · Username', profile.handle),
+                const Divider(color: Colors.white12, height: 1),
+                row('Email', email.isEmpty ? 'Not available' : email),
+                const Divider(color: Colors.white12, height: 1),
+                row('Account type', 'Personal'),
+                if (profile.createdAt != null) ...[
+                  const Divider(color: Colors.white12, height: 1),
+                  row('Joined', _date(profile.createdAt!)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Your GC ID is your username. It is the identifier people can use to find your profile.',
+            style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: profile.handle));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('GC username copied')),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded),
+            label: const Text('Copy GC username'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Dedicated full-screen profile editor. Saving returns the updated row to
 /// the profile tab; validation and server errors stay on this page.
 class _EditProfilePage extends StatefulWidget {
@@ -3734,6 +3462,11 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   Uint8List? selectedAvatarBytes;
   String? selectedAvatarExtension;
   bool removeAvatarRequested = false;
+  String selectedBannerStyle = 'aurora';
+  Uint8List? selectedBannerBytes;
+  String? selectedBannerExtension;
+  bool removeBannerRequested = false;
+  bool usePresetBannerRequested = false;
   bool busy = false;
   String? errorText;
 
@@ -3743,6 +3476,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     nameController = TextEditingController(text: widget.profile.fullName);
     usernameController = TextEditingController(text: widget.profile.username);
     bioController = TextEditingController(text: widget.profile.bio);
+    selectedBannerStyle = widget.profile.bannerStyle;
   }
 
   @override
@@ -3784,6 +3518,40 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     }
   }
 
+  Future<void> pickBanner() async {
+    if (busy) return;
+    try {
+      final picked = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        maxHeight: 900,
+        imageQuality: 88,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      if (!mounted) return;
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+        setState(() => errorText = 'Choose a banner image smaller than 8 MB.');
+        return;
+      }
+      if (!{'jpg', 'jpeg', 'png', 'webp'}.contains(extension)) {
+        setState(() => errorText = 'Choose a JPG, PNG or WebP banner image.');
+        return;
+      }
+      setState(() {
+        selectedBannerBytes = bytes;
+        selectedBannerExtension = extension;
+        removeBannerRequested = false;
+        usePresetBannerRequested = false;
+        errorText = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => errorText = 'GC could not open that banner image. Try another one.');
+    }
+  }
+
   Future<void> save() async {
     if (busy) return;
 
@@ -3803,7 +3571,9 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     final textChanged = name != current.fullName ||
         username != current.username || bio != current.bio;
     final avatarChanged = selectedAvatarBytes != null || removeAvatarRequested;
-    if (!textChanged && !avatarChanged) {
+    final bannerChanged = selectedBannerBytes != null || removeBannerRequested || usePresetBannerRequested ||
+        selectedBannerStyle != widget.profile.bannerStyle;
+    if (!textChanged && !avatarChanged && !bannerChanged) {
       Navigator.pop(context);
       return;
     }
@@ -3832,6 +3602,17 @@ class _EditProfilePageState extends State<_EditProfilePage> {
       } else if (removeAvatarRequested) {
         updated = await GCBackend.removeAvatar(current.id);
       }
+      if (selectedBannerBytes != null) {
+        updated = await GCBackend.uploadProfileBanner(
+          userId: current.id,
+          bytes: selectedBannerBytes!,
+          extension: selectedBannerExtension ?? 'jpg',
+        );
+      } else if (removeBannerRequested) {
+        updated = await GCBackend.removeProfileBanner(current.id);
+      } else if (usePresetBannerRequested || selectedBannerStyle != current.bannerStyle) {
+        updated = await GCBackend.setProfileBannerStyle(userId: current.id, style: selectedBannerStyle);
+      }
       if (!mounted) return;
       Navigator.pop(context, updated);
     } on GCException catch (error) {
@@ -3841,6 +3622,30 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         errorText = error.message;
       });
     }
+  }
+
+  Widget _bannerChoice(String label, String style, List<Color> colors) {
+    final selected = selectedBannerBytes == null && !removeBannerRequested &&
+        (usePresetBannerRequested || widget.profile.bannerUrl == null) && selectedBannerStyle == style;
+    return InkWell(
+      onTap: busy ? null : () => setState(() {
+        selectedBannerStyle = style;
+        selectedBannerBytes = null;
+        selectedBannerExtension = null;
+        removeBannerRequested = false;
+        usePresetBannerRequested = true;
+      }),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? GCApp.lilac : Colors.white24, width: selected ? 1.5 : 1),
+          gradient: LinearGradient(colors: colors),
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
+    );
   }
 
   InputDecoration _decoration(String label, {String? prefix, String? hint}) {
@@ -3954,6 +3759,66 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 28),
+                const SizedBox(height: 8),
+                const Text('Profile banner', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                const Text('Choose a GC design or use an image of your own.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4)),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: SizedBox(
+                    height: 132,
+                    width: double.infinity,
+                    child: selectedBannerBytes != null
+                        ? Image.memory(selectedBannerBytes!, fit: BoxFit.cover)
+                        : (removeBannerRequested || usePresetBannerRequested || widget.profile.bannerUrl == null)
+                            ? Container(decoration: const BoxDecoration(gradient: LinearGradient(
+                                colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)])))
+                            : widget.profile.bannerUrl != null
+                                ? Image.network(widget.profile.bannerUrl!, fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(color: GCApp.surface))
+                                : Container(decoration: BoxDecoration(gradient: LinearGradient(
+                                    colors: _GCProfileBanner._palettes[selectedBannerStyle] ?? _GCProfileBanner._palettes['aurora']!))),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 9,
+                  runSpacing: 9,
+                  children: [
+                    _bannerChoice('Aurora', 'aurora', const [Color(0xFF39265B), Color(0xFF0A1424)]),
+                    _bannerChoice('Violet', 'violet', const [Color(0xFF7B2CBF), Color(0xFF10002B)]),
+                    _bannerChoice('Sunset', 'sunset', const [Color(0xFFFF6B6B), Color(0xFF240046)]),
+                    _bannerChoice('Ocean', 'ocean', const [Color(0xFF0077B6), Color(0xFF03045E)]),
+                    _bannerChoice('Mono', 'mono', const [Color(0xFF555555), Color(0xFF090909)]),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : pickBanner,
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: Text(widget.profile.bannerUrl == null && selectedBannerBytes == null ? 'Upload image' : 'Replace image'),
+                    ),
+                    if (widget.profile.bannerUrl != null || selectedBannerBytes != null)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          selectedBannerBytes = null;
+                          selectedBannerExtension = null;
+                          removeBannerRequested = true;
+                          usePresetBannerRequested = false;
+                          selectedBannerStyle = 'aurora';
+                        }),
+                        child: const Text('Remove image'),
+                      ),
+                  ],
+                ),
+                const Text('JPG, PNG or WebP · up to 8 MB',
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+                const SizedBox(height: 24),
                 TextField(
                   controller: nameController,
                   enabled: !busy,
