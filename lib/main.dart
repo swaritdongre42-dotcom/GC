@@ -1554,6 +1554,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     controller.dispose();
     super.dispose();
   }
@@ -2555,10 +2556,13 @@ class _UserSearchPageState extends State<UserSearchPage> {
     super.dispose();
   }
 
+  Timer? _searchDebounce;
+
   Future<void> search(String rawQuery) async {
     final query = rawQuery.trim();
     final id = ++requestId;
     if (query.length < 2) {
+      if (!mounted) return;
       setState(() {
         results = const [];
         searched = false;
@@ -2594,6 +2598,23 @@ class _UserSearchPageState extends State<UserSearchPage> {
     }
   }
 
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final query = value.trim();
+    if (query.length < 2) {
+      search(value);
+      return;
+    }
+    setState(() {
+      loading = true;
+      searched = true;
+      errorText = null;
+    });
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) unawaited(search(value));
+    });
+  }
+
   void openProfile(GCProfile profile) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -2620,17 +2641,20 @@ class _UserSearchPageState extends State<UserSearchPage> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 onSubmitted: search,
-                onChanged: (value) {
-                  if (value.trim().length < 2) search(value);
-                },
+                onChanged: _onSearchChanged,
                 decoration: InputDecoration(
                   hintText: 'Search GC ID (@username) or name',
                   prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: IconButton(
-                    tooltip: 'Search',
-                    onPressed: () => search(controller.text),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                  ),
+                  suffixIcon: controller.text.isEmpty
+                      ? const Icon(Icons.keyboard_rounded, color: Colors.white38)
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            controller.clear();
+                            _onSearchChanged('');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                   filled: true,
                   fillColor: GCApp.surface,
                   border: OutlineInputBorder(
@@ -2730,6 +2754,85 @@ class _UserSearchPageState extends State<UserSearchPage> {
   }
 }
 
+class _GCProfileBanner extends StatelessWidget {
+  const _GCProfileBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: 184,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)],
+        ),
+        border: Border.all(color: GCApp.lilac.withValues(alpha: .24)),
+        boxShadow: [
+          BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 28, spreadRadius: -8),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -38,
+            top: -68,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: GCApp.lilac.withValues(alpha: .12), width: 1.2),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 14,
+            top: -24,
+            child: Container(
+              width: 132,
+              height: 132,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: GCApp.primary.withValues(alpha: .10),
+                boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .16), blurRadius: 46, spreadRadius: 14)],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 26,
+            bottom: 24,
+            child: Icon(Icons.auto_awesome_rounded, color: GCApp.lilac.withValues(alpha: .42), size: 20),
+          ),
+          Positioned(
+            right: 32,
+            bottom: 22,
+            child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .16), size: 54),
+          ),
+          Positioned(
+            right: 24,
+            top: 22,
+            child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .48), size: 26),
+          ),
+          Positioned(
+            left: 72,
+            top: 30,
+            child: Icon(Icons.circle, color: Colors.white.withValues(alpha: .12), size: 5),
+          ),
+          Positioned(
+            left: 91,
+            top: 45,
+            child: Icon(Icons.circle, color: GCApp.lilac.withValues(alpha: .24), size: 4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class PublicProfilePage extends StatefulWidget {
   final String username;
 
@@ -2749,6 +2852,42 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
   void initState() {
     super.initState();
     loadProfile();
+  }
+
+  Future<void> _confirmBlockProfile(GCProfile value) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1929),
+        title: Text('Block ${value.fullName}?'),
+        content: const Text(
+          'They will no longer be able to contact you on GC. You can unblock this account later from its profile.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Block account'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await GCSocialBackend.blockUser(value.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${value.fullName} has been blocked.')),
+      );
+      setState(() {});
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not block account: $error')),
+      );
+    }
   }
 
   Future<void> loadProfile() async {
@@ -2784,6 +2923,28 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       appBar: AppBar(
         backgroundColor: GCApp.background,
         title: const Text('Profile'),
+        actions: [
+          if (profile != null && profile!.id != GCBackend.currentUser?.id)
+            PopupMenuButton<String>(
+              tooltip: 'Profile options',
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (value) {
+                if (value == 'block') _confirmBlockProfile(profile!);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'block',
+                  child: Row(
+                    children: [
+                      Icon(Icons.block_rounded, color: Color(0xFFFF8A9A), size: 19),
+                      SizedBox(width: 10),
+                      Text('Block account', style: TextStyle(color: Color(0xFFFF8A9A))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -2810,26 +2971,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: double.infinity,
-            height: 154,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF342653), Color(0xFF17182D), Color(0xFF0D1322)],
-              ),
-              border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
-            ),
-            child: Stack(
-              children: [
-                Positioned(right: 22, top: 20, child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .38), size: 25)),
-                Positioned(left: 24, bottom: 18, child: Icon(Icons.auto_awesome, color: GCApp.lilac.withValues(alpha: .28), size: 18)),
-                Positioned(right: 72, bottom: 24, child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .12), size: 42)),
-              ],
-            ),
-          ),
+          const _GCProfileBanner(),
           Transform.translate(
             offset: const Offset(0, -48),
             child: Padding(
@@ -3113,26 +3255,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 18),
 
           // Cinematic profile header using only existing GC profile data.
-          Container(
-            width: double.infinity,
-            height: 154,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF342653), Color(0xFF17182D), Color(0xFF0D1322)],
-              ),
-              border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
-            ),
-            child: Stack(
-              children: [
-                Positioned(right: 22, top: 20, child: Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .38), size: 25)),
-                Positioned(left: 24, bottom: 18, child: Icon(Icons.auto_awesome, color: GCApp.lilac.withValues(alpha: .28), size: 18)),
-                Positioned(right: 72, bottom: 24, child: Icon(Icons.blur_on_rounded, color: Colors.white.withValues(alpha: .12), size: 42)),
-              ],
-            ),
-          ),
+          const _GCProfileBanner(),
           Transform.translate(
             offset: const Offset(0, -48),
             child: Padding(
