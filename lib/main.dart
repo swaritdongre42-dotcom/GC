@@ -2981,12 +2981,6 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
 
-  void _showNotAvailable(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature will be available in a later GC stage.')),
-    );
-  }
-
   Future<void> _shareProfile() async {
     await Clipboard.setData(
       ClipboardData(text: 'Find me on GC: ${widget.profile.handle}'),
