@@ -3466,6 +3466,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   Uint8List? selectedBannerBytes;
   String? selectedBannerExtension;
   bool removeBannerRequested = false;
+  bool usePresetBannerRequested = false;
   bool busy = false;
   String? errorText;
 
@@ -3542,6 +3543,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         selectedBannerBytes = bytes;
         selectedBannerExtension = extension;
         removeBannerRequested = false;
+        usePresetBannerRequested = false;
         errorText = null;
       });
     } catch (_) {
@@ -3569,8 +3571,8 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     final textChanged = name != current.fullName ||
         username != current.username || bio != current.bio;
     final avatarChanged = selectedAvatarBytes != null || removeAvatarRequested;
-    final bannerChanged = selectedBannerBytes != null || removeBannerRequested ||
-        (widget.profile.bannerUrl == null && selectedBannerStyle != widget.profile.bannerStyle);
+    final bannerChanged = selectedBannerBytes != null || removeBannerRequested || usePresetBannerRequested ||
+        selectedBannerStyle != widget.profile.bannerStyle;
     if (!textChanged && !avatarChanged && !bannerChanged) {
       Navigator.pop(context);
       return;
@@ -3608,7 +3610,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         );
       } else if (removeBannerRequested) {
         updated = await GCBackend.removeProfileBanner(current.id);
-      } else if (selectedBannerStyle != current.bannerStyle && current.bannerUrl == null) {
+      } else if (usePresetBannerRequested || selectedBannerStyle != current.bannerStyle) {
         updated = await GCBackend.setProfileBannerStyle(userId: current.id, style: selectedBannerStyle);
       }
       if (!mounted) return;
@@ -3624,13 +3626,14 @@ class _EditProfilePageState extends State<_EditProfilePage> {
 
   Widget _bannerChoice(String label, String style, List<Color> colors) {
     final selected = selectedBannerBytes == null && !removeBannerRequested &&
-        widget.profile.bannerUrl == null && selectedBannerStyle == style;
+        (usePresetBannerRequested || widget.profile.bannerUrl == null) && selectedBannerStyle == style;
     return InkWell(
       onTap: busy ? null : () => setState(() {
         selectedBannerStyle = style;
         selectedBannerBytes = null;
         selectedBannerExtension = null;
         removeBannerRequested = false;
+        usePresetBannerRequested = true;
       }),
       borderRadius: BorderRadius.circular(12),
       child: Container(
@@ -3769,7 +3772,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                     width: double.infinity,
                     child: selectedBannerBytes != null
                         ? Image.memory(selectedBannerBytes!, fit: BoxFit.cover)
-                        : removeBannerRequested
+                        : (removeBannerRequested || usePresetBannerRequested || widget.profile.bannerUrl == null)
                             ? Container(decoration: const BoxDecoration(gradient: LinearGradient(
                                 colors: [Color(0xFF39265B), Color(0xFF1B1B35), Color(0xFF0A1424)])))
                             : widget.profile.bannerUrl != null
@@ -3806,6 +3809,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                           selectedBannerBytes = null;
                           selectedBannerExtension = null;
                           removeBannerRequested = true;
+                          usePresetBannerRequested = false;
                           selectedBannerStyle = 'aurora';
                         }),
                         child: const Text('Remove image'),
