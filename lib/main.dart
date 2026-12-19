@@ -3207,11 +3207,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               IconButton(
-                tooltip: 'Create',
-                onPressed: () => _showNotAvailable('Create'),
-                icon: const Icon(Icons.add_box_outlined, color: Colors.white),
-              ),
-              IconButton(
                 tooltip: 'Profile options',
                 onPressed: () => setState(() => profileMenuExpanded = !profileMenuExpanded),
                 icon: Icon(profileMenuExpanded ? Icons.close_rounded : Icons.more_horiz_rounded, color: Colors.white),
