@@ -184,7 +184,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
               ? FilledButton(
                   onPressed: busy ? null : callback,
                   style: FilledButton.styleFrom(
-                    backgroundColor: GCApp.primary,
+                    backgroundColor: const Color(0xFF8B5CF6),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
@@ -193,8 +193,8 @@ class _GCFriendActionsState extends State<GCFriendActions> {
               : OutlinedButton(
                   onPressed: busy ? null : callback,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: GCApp.lilac,
-                    side: const BorderSide(color: GCApp.lilac, width: 1.1),
+                    foregroundColor: const Color(0xFFD8B4FE),
+                    side: const BorderSide(color: const Color(0xFFD8B4FE), width: 1.1),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -422,6 +422,7 @@ class GCChatsPage extends StatefulWidget {
 class _GCChatsPageState extends State<GCChatsPage> {
   late Future<List<GCConversation>> conversations;
   RealtimeChannel? inboxChannel;
+  String? _activeConversationId;
 
   @override
   void initState() {
@@ -430,13 +431,61 @@ class _GCChatsPageState extends State<GCChatsPage> {
         ? GCSocialBackend.fetchConversations()
         : Future.value(<GCConversation>[]);
     if (GCBackend.isReady) {
-      inboxChannel = GCSocialBackend.watchInboxMessages(() {
-        if (mounted) unawaited(reload());
+      inboxChannel = GCSocialBackend.watchInboxMessages((message) {
+        if (!mounted) return;
+        unawaited(reload());
+        final senderId = message['sender_id'] as String?;
+        final conversationId = message['conversation_id'] as String?;
+        if (senderId != null &&
+            senderId != widget.currentUserId &&
+            conversationId != null &&
+            conversationId != _activeConversationId) {
+          unawaited(_showMissedMessage(message));
+        }
       });
     }
   }
 
+  Future<void> _showMissedMessage(Map<String, dynamic> message) async {
+    final senderId = message['sender_id'] as String?;
+    if (senderId == null) return;
+    GCProfile? sender;
+    try {
+      sender = await GCBackend.fetchProfile(senderId);
+    } catch (_) {
+      // The notification still appears with a neutral sender label.
+    }
+    if (!mounted || message['conversation_id'] == _activeConversationId) return;
+    final name = sender?.fullName ?? 'Someone';
+    final type = message['message_type'] as String? ?? 'text';
+    final body = (message['body'] as String?)?.trim();
+    final preview = switch (type) {
+      'image' => 'Sent a photo',
+      'gif' => 'Sent a GIF',
+      'video' => 'Sent a video',
+      _ => body == null || body.isEmpty ? 'Sent you a message' : body,
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF252038),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Missed message from $name',
+                style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+            const SizedBox(height: 3),
+            Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> reload() async {
+    if (!mounted) return;
     setState(() => conversations = GCBackend.isReady
         ? GCSocialBackend.fetchConversations()
         : Future.value(<GCConversation>[]));
@@ -448,6 +497,21 @@ class _GCChatsPageState extends State<GCChatsPage> {
     final channel = inboxChannel;
     if (channel != null) unawaited(GCSocialBackend.stopWatchingInbox(channel));
     super.dispose();
+  }
+
+  Future<void> _openConversation(GCConversation conversation, GCProfile person) async {
+    setState(() => _activeConversationId = conversation.id);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GCConversationPage(
+          conversation: conversation,
+          otherPerson: person,
+          onOpenProfile: widget.onOpenProfile,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _activeConversationId = null);
+    if (mounted) unawaited(reload());
   }
 
   @override
@@ -533,15 +597,7 @@ class _GCChatsPageState extends State<GCChatsPage> {
                                 style: const TextStyle(color: Colors.white60),
                               ),
                               trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-                              onTap: person == null ? null : () {
-                                Navigator.of(context).push(MaterialPageRoute(
-                                  builder: (_) => GCConversationPage(
-                                    conversation: conversation,
-                                    otherPerson: person,
-                                    onOpenProfile: widget.onOpenProfile,
-                                  ),
-                                ));
-                              },
+                              onTap: person == null ? null : () => _openConversation(conversation, person),
                             ),
                           );
                         },
