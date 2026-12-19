@@ -78,7 +78,7 @@ class _GCFriendActionsState extends State<GCFriendActions> {
   Map<String, dynamic>? relationship;
   bool loading = true, busy = false, blockedByMe = false, blockedEitherWay = false;
   String? error;
-  String? pendingConfirmation;
+
   @override
   void initState() { super.initState(); refresh(); }
 
@@ -95,7 +95,8 @@ class _GCFriendActionsState extends State<GCFriendActions> {
         relationship = values[0] as Map<String, dynamic>?;
         blockedByMe = values[1] as bool;
         blockedEitherWay = values[2] as bool;
-        loading = false; error = null;
+        loading = false;
+        error = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -105,24 +106,59 @@ class _GCFriendActionsState extends State<GCFriendActions> {
 
   Future<void> act(Future<void> Function() action) async {
     setState(() { busy = true; error = null; });
-    try { await action(); await refresh(); }
-    catch (e) { if (mounted) setState(() => error = e.toString()); }
-    finally { if (mounted) setState(() => busy = false); }
-  }
-
-  void requestConfirmation(String action) {
-    setState(() => pendingConfirmation = action);
-  }
-
-  Future<void> confirmPendingAction() async {
-    final action = pendingConfirmation;
-    if (action == null) return;
-    setState(() => pendingConfirmation = null);
-    if (action == 'unfriend') {
-      await act(() => GCSocialBackend.unfriend(widget.profile.id));
-    } else if (action == 'block') {
-      await act(() => GCSocialBackend.blockUser(widget.profile.id));
+    try {
+      await action();
+      await refresh();
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _confirmUnfriend() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1929),
+        title: Text('Unfriend ${widget.profile.fullName}?'),
+        content: const Text(
+          'You will no longer be friends. You can send a new friend request later.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Unfriend'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await act(() => GCSocialBackend.unfriend(widget.profile.id));
+    }
+  }
+
+  Future<void> _openMessage() async {
+    final navigator = Navigator.of(context);
+    await act(() async {
+      final conversation = await GCSocialBackend.getOrCreateDirectConversation(widget.profile.id);
+      if (!mounted) return;
+      await navigator.push(
+        MaterialPageRoute(
+          builder: (_) => GCConversationPage(
+            conversation: conversation,
+            otherPerson: widget.profile,
+            onOpenProfile: widget.onOpenProfile ?? (_) {},
+          ),
+        ),
+      );
+    });
   }
 
   @override
@@ -130,113 +166,108 @@ class _GCFriendActionsState extends State<GCFriendActions> {
     if (loading) {
       return const Padding(
         padding: EdgeInsets.all(16),
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: Color(0xFFD8B4FE),
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFD8B4FE)),
       );
     }
+
     final row = relationship;
     final status = row?['status'] as String?;
     final currentId = GCBackend.currentUser?.id;
     final isIncoming = status == 'pending' && row?['receiver_id'] == currentId;
     final isOutgoing = status == 'pending' && row?['sender_id'] == currentId;
-    Widget button(String label, VoidCallback callback, {bool outlined = false}) =>
-      outlined ? OutlinedButton(onPressed: busy ? null : callback, child: Text(label))
-        : FilledButton(onPressed: busy ? null : callback, child: Text(label));
 
-    return Column(children: [
-      if (blockedEitherWay) ...[
-        Text(blockedByMe ? 'You blocked this account.' : 'This account is unavailable.',
-          style: const TextStyle(color: Colors.white70)),
-        if (blockedByMe) button('Unblock',
-          () => act(() => GCSocialBackend.unblockUser(widget.profile.id)), outlined: true),
-      ] else if (status == 'accepted') ...[
-        const Chip(avatar: Icon(Icons.check_circle, size: 18), label: Text('Friends')),
-        const SizedBox(height: 8),
-        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
-          FilledButton.icon(
-            onPressed: busy
-                ? null
-                : () {
-                    final navigator = Navigator.of(context);
-                    act(() async {
-                      final conversation =
-                          await GCSocialBackend.getOrCreateDirectConversation(
-                        widget.profile.id,
-                      );
-                      if (!mounted) return;
-                      navigator.push(
-                        MaterialPageRoute(
-                          builder: (_) => GCConversationPage(
-                            conversation: conversation,
-                            otherPerson: widget.profile,
-                            onOpenProfile: widget.onOpenProfile ?? (_) {},
-                          ),
-                        ),
-                      );
-                    });
-                  },
-            icon: const Icon(Icons.chat_bubble_outline), label: const Text('Message')),
-          button('Unfriend', () => requestConfirmation('unfriend'), outlined: true),
-        ]),
-      ] else if (isIncoming)
-        Wrap(spacing: 10, children: [
-          button('Accept request', () => act(() => GCSocialBackend.respondToFriendRequest(
-            requestId: row!['id'] as String, accept: true))),
-          button('Decline', () => act(() => GCSocialBackend.respondToFriendRequest(
-            requestId: row!['id'] as String, accept: false)), outlined: true),
-        ])
-      else if (isOutgoing)
-        button('Cancel request', () => act(() => GCSocialBackend.cancelFriendRequest(
-          row!['id'] as String)), outlined: true)
-      else
-        button('Add friend',
-          () => act(() => GCSocialBackend.sendFriendRequest(widget.profile.id))),
-      if (!blockedEitherWay)
-        TextButton(
-          onPressed: busy ? null : () => requestConfirmation('block'),
-          child: const Text('Block account', style: TextStyle(color: Color(0xFFFF8A9A)))),
-      if (pendingConfirmation != null)
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2A1A25),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFFF8A9A).withValues(alpha: .25)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              pendingConfirmation == 'block' ? 'Block ${widget.profile.fullName}?' : 'Unfriend ${widget.profile.fullName}?',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              pendingConfirmation == 'block'
-                  ? 'They will no longer be able to contact you on GC.'
-                  : 'Messaging access will be removed. You can send a new request later.',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            Row(children: [
-              TextButton(onPressed: busy ? null : () => setState(() => pendingConfirmation = null), child: const Text('Cancel')),
-              const SizedBox(width: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF9C435A)),
-                onPressed: busy ? null : confirmPendingAction,
-                child: Text(pendingConfirmation == 'block' ? 'Block' : 'Unfriend'),
-              ),
-            ]),
-          ]),
+    Widget actionButton(String label, VoidCallback callback, {bool primary = false}) {
+      return Expanded(
+        child: SizedBox(
+          height: 48,
+          child: primary
+              ? FilledButton(
+                  onPressed: busy ? null : callback,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GCApp.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                )
+              : OutlinedButton(
+                  onPressed: busy ? null : callback,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: GCApp.lilac,
+                    side: const BorderSide(color: GCApp.lilac, width: 1.1),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
         ),
-      if (busy) const Padding(padding: EdgeInsets.only(top: 8),
-        child: LinearProgressIndicator(minHeight: 2)),
-      if (error != null) Padding(padding: const EdgeInsets.only(top: 8),
-        child: Text(error!, textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
-    ]);
+      );
+    }
+
+    if (blockedEitherWay) {
+      return Column(
+        children: [
+          Text(
+            blockedByMe ? 'You blocked this account.' : 'This account is unavailable.',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          if (blockedByMe)
+            TextButton(
+              onPressed: busy ? null : () => act(() => GCSocialBackend.unblockUser(widget.profile.id)),
+              child: const Text('Unblock account'),
+            ),
+          if (error != null) Text(error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+        ],
+      );
+    }
+
+    Widget relationshipButton() {
+      if (status == 'accepted') {
+        return actionButton('Unfriend', _confirmUnfriend);
+      }
+      if (isIncoming) {
+        return actionButton(
+          'Accept request',
+          () => act(() => GCSocialBackend.respondToFriendRequest(
+            requestId: row!['id'] as String,
+            accept: true,
+          )),
+        );
+      }
+      if (isOutgoing) {
+        return actionButton(
+          'Cancel request',
+          () => act(() => GCSocialBackend.cancelFriendRequest(row!['id'] as String)),
+        );
+      }
+      return actionButton(
+        'Add friend',
+        () => act(() => GCSocialBackend.sendFriendRequest(widget.profile.id)),
+        primary: true,
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            if (status == 'accepted') ...[
+              actionButton('Message', _openMessage, primary: true),
+              const SizedBox(width: 10),
+            ],
+            relationshipButton(),
+          ],
+        ),
+        if (busy) const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+        if (error != null) Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(error!, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+        ),
+      ],
+    );
   }
 }
 
