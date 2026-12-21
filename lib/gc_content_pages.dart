@@ -1,0 +1,579 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+
+import 'gc_content_backend.dart';
+
+const _contentBg = Color(0xFF090912);
+const _contentSurface = Color(0xFF171625);
+const _contentAccent = Color(0xFFD8B4FE);
+const _contentPurple = Color(0xFF8B5CF6);
+
+class GCContentPage extends StatefulWidget {
+  final String currentUserId;
+  const GCContentPage({super.key, required this.currentUserId});
+
+  @override
+  State<GCContentPage> createState() => _GCContentPageState();
+}
+
+class _GCContentPageState extends State<GCContentPage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _contentSurface,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.all(16), child: Text('Create on GC', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          ListTile(leading: const Icon(Icons.photo_outlined, color: _contentAccent), title: const Text('New post'), subtitle: const Text('Share a photo or text update'), onTap: () => Navigator.pop(context, 'post')),
+          ListTile(leading: const Icon(Icons.video_collection_outlined, color: _contentAccent), title: const Text('New reel'), subtitle: const Text('Share a short video'), onTap: () => Navigator.pop(context, 'reel')),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (type == null || !mounted) return;
+    final published = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
+    );
+    if (published == true && mounted) _tabs.index = type == 'reel' ? 1 : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(child: Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 10, 12, 8),
+        child: Row(children: [
+          const Expanded(child: Text('Content', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
+          IconButton(tooltip: 'Create post or reel', onPressed: _create, icon: const Icon(Icons.add_box_outlined, color: _contentAccent, size: 27)),
+        ]),
+      ),
+      TabBar(controller: _tabs, indicatorColor: _contentAccent, tabs: const [Tab(text: 'Posts'), Tab(text: 'Reels')]),
+      Expanded(child: TabBarView(controller: _tabs, children: [
+        GCContentFeed(contentType: 'post', currentUserId: widget.currentUserId),
+        GCReelsFeed(currentUserId: widget.currentUserId),
+      ])),
+    ]));
+  }
+}
+
+class GCComposeContentPage extends StatefulWidget {
+  final String contentType;
+  const GCComposeContentPage({super.key, required this.contentType});
+  @override
+  State<GCComposeContentPage> createState() => _GCComposeContentPageState();
+}
+
+class _GCComposeContentPageState extends State<GCComposeContentPage> {
+  final _caption = TextEditingController();
+  final _picker = ImagePicker();
+  Uint8List? _bytes;
+  String? _extension;
+  String? _mimeType;
+  String? _fileName;
+  String? _error;
+  bool _busy = false;
+
+  bool get _isReel => widget.contentType == 'reel';
+
+  Future<void> _pick() async {
+    try {
+      final file = _isReel
+          ? await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 90))
+          : await _picker.pickImage(source: ImageSource.gallery, imageQuality: 88);
+      if (file == null) return;
+      final ext = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (_isReel ? 'mp4' : 'jpg');
+      const images = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif'};
+      const videos = {'mp4': 'video/mp4', 'webm': 'video/webm', 'mov': 'video/quicktime'};
+      final mime = (_isReel ? videos : images)[ext];
+      if (mime == null) {
+        setState(() => _error = 'That media format is not supported.');
+        return;
+      }
+      final data = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() { _bytes = data; _extension = ext; _mimeType = mime; _fileName = file.name; _error = null; });
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not open media: ' + error.toString());
+    }
+  }
+
+  Future<void> _publish() async {
+    if (_busy) return;
+    if (_isReel && _bytes == null) {
+      setState(() => _error = 'Choose a video before publishing your reel.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await GCContentBackend.createContent(
+        contentType: widget.contentType,
+        caption: _caption.text,
+        mediaBytes: _bytes,
+        extension: _extension,
+        mimeType: _mimeType,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not publish. ' + error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _caption.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _contentBg,
+      appBar: AppBar(
+        backgroundColor: _contentBg,
+        title: Text(_isReel ? 'New reel' : 'New post'),
+        actions: [TextButton(onPressed: _busy ? null : _publish, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Share', style: TextStyle(color: _contentAccent, fontWeight: FontWeight.w800)))],
+      ),
+      body: ListView(padding: const EdgeInsets.all(18), children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: _busy ? null : _pick,
+          child: Container(
+            height: 220,
+            decoration: BoxDecoration(color: _contentSurface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(_bytes == null ? (_isReel ? Icons.video_library_outlined : Icons.add_photo_alternate_outlined) : Icons.check_circle_outline, size: 42, color: _contentAccent),
+              const SizedBox(height: 10),
+              Text(_fileName ?? (_isReel ? 'Choose a video' : 'Add a photo'), maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 5),
+              Text(_bytes == null ? 'Select from your gallery' : 'Tap to replace · ' + (_bytes!.length / (1024 * 1024)).toStringAsFixed(1) + ' MB', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 18),
+        TextField(
+          controller: _caption,
+          maxLength: 2200,
+          minLines: 3,
+          maxLines: 6,
+          decoration: InputDecoration(
+            hintText: _isReel ? 'Write a caption for your reel…' : 'What would you like to share?',
+            filled: true,
+            fillColor: _contentSurface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+          ),
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A)))),
+        const SizedBox(height: 10),
+        FilledButton(onPressed: _busy ? null : _publish, style: FilledButton.styleFrom(backgroundColor: _contentPurple, minimumSize: const Size.fromHeight(50)), child: Text(_isReel ? 'Publish reel' : 'Publish post')),
+        const SizedBox(height: 12),
+        const Text('Only share content you have permission to post. Keep personal information private.', style: TextStyle(color: Colors.white38, fontSize: 11)),
+      ]),
+    );
+  }
+}
+
+class GCContentFeed extends StatefulWidget {
+  final String contentType;
+  final String currentUserId;
+  final String? profileId;
+  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId});
+  @override
+  State<GCContentFeed> createState() => _GCContentFeedState();
+}
+
+class _GCContentFeedState extends State<GCContentFeed> {
+  List<GCContentItem> _items = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final rows = await GCContentBackend.fetchFeed(contentType: widget.contentType, profileId: widget.profileId);
+      if (mounted) setState(() { _items = rows; _loading = false; });
+    } catch (error) {
+      if (mounted) setState(() { _error = error.toString(); _loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    if (_error != null) {
+      return RefreshIndicator(onRefresh: _load, child: ListView(children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\n' + _error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))]));
+    }
+    if (_items.isEmpty) {
+      return RefreshIndicator(onRefresh: _load, child: ListView(children: const [
+        SizedBox(height: 120),
+        Icon(Icons.dynamic_feed_outlined, size: 48, color: _contentAccent),
+        SizedBox(height: 14),
+        Center(child: Text('No posts yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+        SizedBox(height: 7),
+        Center(child: Text('Share the first post with your GC community.', style: TextStyle(color: Colors.white54))),
+      ]));
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+        itemCount: _items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 14),
+        itemBuilder: (context, index) => GCContentCard(
+          key: ValueKey(_items[index].id),
+          item: _items[index],
+          currentUserId: widget.currentUserId,
+          onChanged: (next) => setState(() => _items[index] = next),
+          onDeleted: () => setState(() => _items.removeAt(index)),
+        ),
+      ),
+    );
+  }
+}
+
+class GCContentCard extends StatefulWidget {
+  final GCContentItem item;
+  final String currentUserId;
+  final ValueChanged<GCContentItem> onChanged;
+  final VoidCallback onDeleted;
+  const GCContentCard({super.key, required this.item, required this.currentUserId, required this.onChanged, required this.onDeleted});
+  @override
+  State<GCContentCard> createState() => _GCContentCardState();
+}
+
+class _GCContentCardState extends State<GCContentCard> {
+  late GCContentItem _item;
+  bool _busy = false;
+
+  @override
+  void initState() { super.initState(); _item = widget.item; }
+
+  @override
+  void didUpdateWidget(covariant GCContentCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id) _item = widget.item;
+  }
+
+  void _update({bool? liked, bool? bookmarked, int? likes, int? comments}) {
+    final old = _item;
+    final next = GCContentItem(
+      id: old.id, userId: old.userId, contentType: old.contentType, caption: old.caption,
+      mediaPath: old.mediaPath, mediaMimeType: old.mediaMimeType, createdAt: old.createdAt,
+      username: old.username, fullName: old.fullName, avatarUrl: old.avatarUrl,
+      likeCount: likes ?? old.likeCount, commentCount: comments ?? old.commentCount,
+      likedByMe: liked ?? old.likedByMe, bookmarkedByMe: bookmarked ?? old.bookmarkedByMe,
+    );
+    setState(() => _item = next);
+    widget.onChanged(next);
+  }
+
+  Future<void> _like() async {
+    if (_busy) return;
+    final wasLiked = _item.likedByMe;
+    _update(liked: !wasLiked, likes: (_item.likeCount + (wasLiked ? -1 : 1)).clamp(0, 1 << 30));
+    try { await GCContentBackend.toggleLike(_item.id, liked: wasLiked); }
+    catch (_) {
+      _update(liked: wasLiked, likes: ( _item.likeCount + (wasLiked ? 1 : -1)).clamp(0, 1 << 30));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update like.')));
+    }
+  }
+
+  Future<void> _bookmark() async {
+    final wasSaved = _item.bookmarkedByMe;
+    _update(bookmarked: !wasSaved);
+    try { await GCContentBackend.toggleBookmark(_item.id, bookmarked: wasSaved); }
+    catch (_) {
+      _update(bookmarked: wasSaved);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update bookmark.')));
+    }
+  }
+
+  Future<void> _comments() async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => GCCommentsPage(item: _item)));
+    if (changed == true && mounted) {
+      final rows = await GCContentBackend.fetchComments(_item.id);
+      if (mounted) _update(comments: rows.length);
+    }
+  }
+
+  Future<void> _delete() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: _contentSurface,
+        title: const Text('Delete this post?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete', style: TextStyle(color: Color(0xFFFF8A9A)))),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try { await GCContentBackend.deleteContent(_item); widget.onDeleted(); }
+    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete: ' + error.toString()))); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(color: _contentSurface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white.withValues(alpha: .05))),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ListTile(
+          leading: CircleAvatar(backgroundColor: const Color(0xFF29223B), backgroundImage: _item.avatarUrl == null ? null : NetworkImage(_item.avatarUrl!), child: _item.avatarUrl == null ? const Icon(Icons.person_outline, color: _contentAccent) : null),
+          title: Text(_item.fullName, style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('@' + _item.username, style: const TextStyle(color: _contentAccent, fontSize: 12)),
+          trailing: _item.userId == widget.currentUserId ? PopupMenuButton<String>(onSelected: (value) { if (value == 'delete') _delete(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete post'))]) : null,
+        ),
+        if (_item.mediaPath != null) _GCPostMedia(path: _item.mediaPath!),
+        if (_item.caption.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Text(_item.caption, style: const TextStyle(height: 1.45))),
+        Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 4), child: Row(children: [
+          IconButton(onPressed: _like, icon: Icon(_item.likedByMe ? Icons.favorite : Icons.favorite_border, color: _item.likedByMe ? const Color(0xFFFF7298) : Colors.white70)),
+          Text(_item.likeCount.toString(), style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          IconButton(onPressed: _comments, icon: const Icon(Icons.mode_comment_outlined, color: Colors.white70)),
+          Text(_item.commentCount.toString(), style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          IconButton(onPressed: () async { await Clipboard.setData(ClipboardData(text: _item.caption)); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caption copied.'))); }, icon: const Icon(Icons.send_outlined, color: Colors.white70)),
+          const Spacer(),
+          IconButton(onPressed: _bookmark, icon: Icon(_item.bookmarkedByMe ? Icons.bookmark : Icons.bookmark_border, color: _item.bookmarkedByMe ? _contentAccent : Colors.white70)),
+        ])),
+      ]),
+    );
+  }
+}
+
+class _GCPostMedia extends StatefulWidget {
+  final String path;
+  const _GCPostMedia({required this.path});
+  @override
+  State<_GCPostMedia> createState() => _GCPostMediaState();
+}
+
+class _GCPostMediaState extends State<_GCPostMedia> {
+  String? _url;
+  bool _loading = true;
+  int _attempts = 0;
+
+  @override
+  void initState() { super.initState(); unawaited(_load()); }
+
+  Future<void> _load() async {
+    try {
+      final url = await GCContentBackend.createMediaUrl(widget.path, reel: false);
+      if (mounted) setState(() { _url = url; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _retry() async {
+    if (_loading || _attempts >= 2) return;
+    setState(() { _loading = true; _attempts++; _url = null; });
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const SizedBox(height: 230, child: Center(child: CircularProgressIndicator()));
+    final url = _url;
+    if (url == null) return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
+    return Image.network(url, width: double.infinity, height: 270, fit: BoxFit.cover, errorBuilder: (_, _, _) {
+      if (_attempts == 0) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _retry(); });
+      return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
+    });
+  }
+}
+
+class GCCommentsPage extends StatefulWidget {
+  final GCContentItem item;
+  const GCCommentsPage({super.key, required this.item});
+  @override
+  State<GCCommentsPage> createState() => _GCCommentsPageState();
+}
+
+class _GCCommentsPageState extends State<GCCommentsPage> {
+  final _controller = TextEditingController();
+  List<GCContentComment> _comments = const [];
+  bool _loading = true;
+  bool _sending = false;
+  bool _changed = false;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); unawaited(_load()); }
+
+  Future<void> _load() async {
+    try {
+      final rows = await GCContentBackend.fetchComments(widget.item.id);
+      if (mounted) setState(() { _comments = rows; _error = null; });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await GCContentBackend.addComment(widget.item.id, _controller.text);
+      _controller.clear();
+      _changed = true;
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _contentBg,
+      appBar: AppBar(backgroundColor: _contentBg, title: const Text('Comments')),
+      body: Column(children: [
+        Expanded(child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _comments.isEmpty
+                ? const Center(child: Text('No comments yet. Start the conversation.', style: TextStyle(color: Colors.white54)))
+                : ListView.builder(itemCount: _comments.length, itemBuilder: (context, index) {
+                    final comment = _comments[index];
+                    return ListTile(
+                      leading: CircleAvatar(backgroundImage: comment.avatarUrl == null ? null : NetworkImage(comment.avatarUrl!), child: comment.avatarUrl == null ? const Icon(Icons.person_outline) : null),
+                      title: Text(comment.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(comment.body),
+                    );
+                  })),
+        if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A)))),
+        SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 12), child: Row(children: [
+          Expanded(child: TextField(controller: _controller, maxLength: 1000, decoration: InputDecoration(hintText: 'Add a comment…', counterText: '', filled: true, fillColor: _contentSurface, border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)))),
+          IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded, color: _contentAccent)),
+        ]))),
+      ]),
+    );
+  }
+}
+
+class GCReelsFeed extends StatefulWidget {
+  final String currentUserId;
+  const GCReelsFeed({super.key, required this.currentUserId});
+  @override
+  State<GCReelsFeed> createState() => _GCReelsFeedState();
+}
+
+class _GCReelsFeedState extends State<GCReelsFeed> {
+  List<GCContentItem> _reels = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); unawaited(_load()); }
+
+  Future<void> _load() async {
+    try {
+      final rows = await GCContentBackend.fetchFeed(contentType: 'reel');
+      if (mounted) setState(() { _reels = rows; _error = null; });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load reels.\n' + _error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))));
+    if (_reels.isEmpty) return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.video_collection_outlined, size: 52, color: _contentAccent),
+      SizedBox(height: 14),
+      Text('No reels yet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+      SizedBox(height: 6),
+      Text('Short videos shared on GC will appear here.', style: TextStyle(color: Colors.white54)),
+    ]));
+    return PageView.builder(scrollDirection: Axis.vertical, itemCount: _reels.length, itemBuilder: (context, index) => _GCReelPlayer(item: _reels[index]));
+  }
+}
+
+class _GCReelPlayer extends StatefulWidget {
+  final GCContentItem item;
+  const _GCReelPlayer({required this.item});
+  @override
+  State<_GCReelPlayer> createState() => _GCReelPlayerState();
+}
+
+class _GCReelPlayerState extends State<_GCReelPlayer> {
+  VideoPlayerController? _controller;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); unawaited(_init()); }
+
+  Future<void> _init() async {
+    try {
+      final url = await GCContentBackend.createMediaUrl(widget.item.mediaPath!, reel: true);
+      final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      _controller = controller;
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.play();
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  @override
+  void dispose() { _controller?.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Stack(fit: StackFit.expand, children: [
+      Container(color: Colors.black, child: controller != null && controller.value.isInitialized
+          ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
+          : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n' + _error!, textAlign: TextAlign.center))),
+      Positioned.fill(child: GestureDetector(onTap: () {
+        final player = _controller;
+        if (player == null || !player.value.isInitialized) return;
+        if (player.value.isPlaying) { player.pause(); } else { player.play(); }
+        setState(() {});
+      }, child: const ColoredBox(color: Colors.transparent))),
+      Positioned(left: 16, right: 74, bottom: 24, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('@' + widget.item.username, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
+        if (widget.item.caption.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(widget.item.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(shadows: [Shadow(color: Colors.black, blurRadius: 6)]))),
+      ])),
+    ]);
+  }
+}
