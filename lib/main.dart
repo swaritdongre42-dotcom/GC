@@ -1416,10 +1416,18 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(_refreshUnreadNotifications());
     _notificationSubscription = GCContentNotificationsBackend.watchForCurrentUser().listen((rows) {
       if (!mounted) return;
       setState(() => _hasUnreadNotifications = rows.any((row) => row['read_at'] == null));
     }, onError: (_) {});
+  }
+
+  Future<void> _refreshUnreadNotifications() async {
+    try {
+      final rows = await GCContentNotificationsBackend.fetchLatest();
+      if (mounted) setState(() => _hasUnreadNotifications = rows.any((item) => !item.isRead));
+    } catch (_) {}
   }
 
   @override
