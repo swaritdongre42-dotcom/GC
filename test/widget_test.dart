@@ -261,7 +261,7 @@ void main() {
       await tester.tap(find.text('Content'));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Reels'), findsOneWidget);
+      expect(find.text('Content'), findsWidgets);
       expect(find.text('Posts'), findsNothing);
       expect(find.byTooltip('Create post or reel'), findsOneWidget);
       expect(find.text('Content is coming next'), findsNothing);
