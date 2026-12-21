@@ -575,12 +575,16 @@ class _GCChatsPageState extends State<GCChatsPage> {
                           final person = personSnapshot.data;
                           return Container(
                             margin: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
+                            child: Material(
                               color: const Color(0xFF171625),
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white.withValues(alpha: .045)),
-                            ),
-                            child: ListTile(
+                              clipBehavior: Clip.antiAlias,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: Colors.white.withValues(alpha: .045)),
+                                ),
+                                child: ListTile(
                               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                               leading: CircleAvatar(
                                 radius: 24,
@@ -599,6 +603,8 @@ class _GCChatsPageState extends State<GCChatsPage> {
                               ),
                               trailing: const Icon(Icons.chevron_right, color: Colors.white38),
                               onTap: person == null ? null : () => _openConversation(conversation, person),
+                                ),
+                              ),
                             ),
                           );
                         },
