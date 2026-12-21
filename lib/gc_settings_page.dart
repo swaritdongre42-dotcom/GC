@@ -161,8 +161,10 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
           const SizedBox(height: 24),
           const Text('YOUR CONTENT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.bookmark_outline_rounded, color: Color(0xFFD8B4FE)),
               title: const Text('Saved posts', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -185,8 +187,10 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
               child: const Text('You have not blocked anyone.', style: TextStyle(color: Colors.white60)),
             )
           else
-            Container(
-              decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+            Material(
+              color: const Color(0xFF171625),
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   for (final id in blockedIds)
@@ -211,8 +215,10 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
           const SizedBox(height: 28),
           const Text('ABOUT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.info_outline_rounded, color: Color(0xFFD8B4FE)),
               title: const Text('About GC', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -224,8 +230,10 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
           const SizedBox(height: 28),
           const Text('ACCOUNT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
             child: Column(children: [
               ListTile(
                 leading: const Icon(Icons.logout_rounded, color: Color(0xFFD8B4FE)),
