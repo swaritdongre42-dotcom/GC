@@ -20,62 +20,74 @@ class GCContentPage extends StatefulWidget {
   State<GCContentPage> createState() => _GCContentPageState();
 }
 
-class _GCContentPageState extends State<GCContentPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+class _GCContentPageState extends State<GCContentPage> {
   int _refreshKey = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
   Future<void> _create() async {
-    final type = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: _contentSurface,
-      builder: (context) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.all(16), child: Text('Create on GC', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-          ListTile(leading: const Icon(Icons.photo_outlined, color: _contentAccent), title: const Text('New post'), subtitle: const Text('Share a photo or text update'), onTap: () => Navigator.pop(context, 'post')),
-          ListTile(leading: const Icon(Icons.video_collection_outlined, color: _contentAccent), title: const Text('New reel'), subtitle: const Text('Share a short video'), onTap: () => Navigator.pop(context, 'reel')),
-          const SizedBox(height: 8),
-        ]),
-      ),
+    final type = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const GCContentTypePage()),
     );
     if (type == null || !mounted) return;
     final published = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
     );
-    if (published == true && mounted) {
-      setState(() => _refreshKey++);
-      _tabs.index = type == 'reel' ? 1 : 0;
-    }
+    if (published == true && mounted) setState(() => _refreshKey++);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(child: Column(children: [
+  Widget build(BuildContext context) => SafeArea(
+    child: Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 10, 12, 8),
         child: Row(children: [
-          const Expanded(child: Text('Content', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
-          IconButton(tooltip: 'Create post or reel', onPressed: _create, icon: const Icon(Icons.add_box_outlined, color: _contentAccent, size: 27)),
+          const Expanded(child: Text('Reels', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
+          IconButton(tooltip: 'Settings', onPressed: () {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GCContentSettingsInfoPage()));
+          }, icon: const Icon(Icons.settings_outlined, color: _contentAccent)),
+          IconButton(tooltip: 'Create post or reel', onPressed: _create,
+            icon: const Icon(Icons.add_circle_outline_rounded, color: _contentAccent, size: 29)),
         ]),
       ),
-      TabBar(controller: _tabs, indicatorColor: _contentAccent, tabs: const [Tab(text: 'Posts'), Tab(text: 'Reels')]),
-      Expanded(child: TabBarView(controller: _tabs, children: [
-        GCContentFeed(key: ValueKey('posts-$_refreshKey'), contentType: 'post', currentUserId: widget.currentUserId),
-        GCReelsFeed(key: ValueKey('reels-$_refreshKey'), currentUserId: widget.currentUserId),
-      ])),
-    ]));
-  }
+      Expanded(child: GCReelsFeed(key: ValueKey('reels-$_refreshKey'), currentUserId: widget.currentUserId)),
+    ]),
+  );
+}
+
+class GCContentTypePage extends StatelessWidget {
+  const GCContentTypePage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _contentBg,
+    appBar: AppBar(backgroundColor: _contentBg, title: const Text('Create on GC')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      ListTile(
+        leading: const Icon(Icons.photo_outlined, color: _contentAccent),
+        title: const Text('New post'),
+        subtitle: const Text('Share a photo or text update'),
+        onTap: () => Navigator.pop(context, 'post'),
+      ),
+      ListTile(
+        leading: const Icon(Icons.video_collection_outlined, color: _contentAccent),
+        title: const Text('New reel'),
+        subtitle: const Text('Share a short video'),
+        onTap: () => Navigator.pop(context, 'reel'),
+      ),
+    ]),
+  );
+}
+
+class GCContentSettingsInfoPage extends StatelessWidget {
+  const GCContentSettingsInfoPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _contentBg,
+    appBar: AppBar(backgroundColor: _contentBg, title: const Text('Content settings')),
+    body: const Padding(
+      padding: EdgeInsets.all(22),
+      child: Text('Manage saved content and privacy from Profile → Settings and privacy.',
+        style: TextStyle(color: Colors.white70, height: 1.5)),
+    ),
+  );
 }
 
 class GCComposeContentPage extends StatefulWidget {
@@ -136,7 +148,12 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not publish. $error');
+      if (mounted) {
+        final message = error.toString();
+        setState(() => _error = message.contains('HandshakeException') || message.contains('SocketException')
+            ? 'Connection interrupted. Check your internet and refresh your content before trying again.'
+            : 'Could not publish this content. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -498,44 +515,17 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
   }
 }
 
-class GCProfileContent extends StatefulWidget {
+class GCProfileContent extends StatelessWidget {
   final String profileId;
   final String currentUserId;
   const GCProfileContent({super.key, required this.profileId, required this.currentUserId});
 
   @override
-  State<GCProfileContent> createState() => _GCProfileContentState();
-}
-
-class _GCProfileContentState extends State<GCProfileContent> with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
-  @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: 2, vsync: this);
-  }
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-  @override
-  Widget build(BuildContext context) {
-    return Column(children: [
-      TabBar(
-        controller: _tabs,
-        indicatorColor: _contentAccent,
-        tabs: const [Tab(icon: Icon(Icons.grid_on_rounded), text: 'Posts'), Tab(icon: Icon(Icons.play_circle_outline), text: 'Reels')],
-      ),
-      SizedBox(
-        height: 520,
-        child: TabBarView(controller: _tabs, children: [
-          GCContentFeed(contentType: 'post', profileId: widget.profileId, currentUserId: widget.currentUserId),
-          GCContentFeed(contentType: 'reel', profileId: widget.profileId, currentUserId: widget.currentUserId),
-        ]),
-      ),
-    ]);
-  }
+  Widget build(BuildContext context) => GCContentFeed(
+    contentType: 'all',
+    profileId: profileId,
+    currentUserId: currentUserId,
+  );
 }
 
 class GCReelsFeed extends StatefulWidget {
