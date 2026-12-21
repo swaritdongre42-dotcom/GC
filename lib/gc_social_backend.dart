@@ -137,13 +137,36 @@ class GCSocialBackend {
   }
 
   static Future<List<GCProfile>> fetchProfileFriends(String profileId) async {
-    final rows = await _client.rpc(
-      'gc_list_profile_friends',
-      params: {'target_user': profileId},
-    );
-    return (rows as List)
-        .map((row) => GCProfile.fromMap(Map<String, dynamic>.from(row as Map)))
-        .toList(growable: false);
+    try {
+      final rows = await _client.rpc(
+        'gc_list_profile_friends',
+        params: {'target_user': profileId},
+      );
+      return (rows as List)
+          .map((row) => GCProfile.fromMap(Map<String, dynamic>.from(row as Map)))
+          .toList(growable: false);
+    } catch (_) {
+      // The signed-in user's own accepted friendships can still be displayed
+      // if the profile-friends RPC has not refreshed in PostgREST yet.
+      if (profileId != _userId) rethrow;
+      final links = await _client.from('gc_friend_requests')
+          .select('sender_id,receiver_id')
+          .eq('status', 'accepted')
+          .or('sender_id.eq.$profileId,receiver_id.eq.$profileId');
+      final friendIds = links.map((row) {
+        return row['sender_id'] == profileId
+            ? row['receiver_id'] as String
+            : row['sender_id'] as String;
+      }).toSet().toList();
+      if (friendIds.isEmpty) return const [];
+      final profiles = await _client.from('profiles').select()
+          .inFilter('id', friendIds);
+      final result = profiles.map((row) => GCProfile.fromMap(
+        Map<String, dynamic>.from(row),
+      )).toList(growable: false);
+      result.sort((a, b) => a.username.toLowerCase().compareTo(b.username.toLowerCase()));
+      return result;
+    }
   }
 
   static Future<GCConversation> getOrCreateDirectConversation(String targetUserId) async {
