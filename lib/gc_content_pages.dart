@@ -197,7 +197,8 @@ class GCContentFeed extends StatefulWidget {
   final String contentType;
   final String currentUserId;
   final String? profileId;
-  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId});
+  final bool savedOnly;
+  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId, this.savedOnly = false});
   @override
   State<GCContentFeed> createState() => _GCContentFeedState();
 }
@@ -216,7 +217,9 @@ class _GCContentFeedState extends State<GCContentFeed> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final rows = await GCContentBackend.fetchFeed(contentType: widget.contentType, profileId: widget.profileId);
+      final rows = widget.savedOnly
+          ? await GCContentBackend.fetchSavedPosts()
+          : await GCContentBackend.fetchFeed(contentType: widget.contentType, profileId: widget.profileId);
       if (mounted) setState(() { _items = rows; _loading = false; });
     } catch (error) {
       if (mounted) setState(() { _error = error.toString(); _loading = false; });
@@ -482,6 +485,46 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
         ]))),
       ]),
     );
+  }
+}
+
+class GCProfileContent extends StatefulWidget {
+  final String profileId;
+  final String currentUserId;
+  const GCProfileContent({super.key, required this.profileId, required this.currentUserId});
+
+  @override
+  State<GCProfileContent> createState() => _GCProfileContentState();
+}
+
+class _GCProfileContentState extends State<GCProfileContent> with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 2, vsync: this);
+  }
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      TabBar(
+        controller: _tabs,
+        indicatorColor: _contentAccent,
+        tabs: const [Tab(icon: Icon(Icons.grid_on_rounded), text: 'Posts'), Tab(icon: Icon(Icons.play_circle_outline), text: 'Reels')],
+      ),
+      SizedBox(
+        height: 520,
+        child: TabBarView(controller: _tabs, children: [
+          GCContentFeed(contentType: 'post', profileId: widget.profileId, currentUserId: widget.currentUserId),
+          GCContentFeed(contentType: 'reel', profileId: widget.profileId, currentUserId: widget.currentUserId),
+        ]),
+      ),
+    ]);
   }
 }
 
