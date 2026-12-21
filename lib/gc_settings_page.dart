@@ -300,7 +300,7 @@ class GCAboutPage extends StatelessWidget {
       Text('GC brings conversations and shared content together in one place.',
         textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, height: 1.5)),
       SizedBox(height: 26),
-      ListTile(leading: Icon(Icons.info_outline, color: Color(0xFFD8B4FE)), title: Text('Version'), subtitle: Text('1.0.0 · Early access')),
+      ListTile(leading: Icon(Icons.info_outline, color: Color(0xFFD8B4FE)), title: Text('Version'), subtitle: Text('1.0.0')),
       ListTile(leading: Icon(Icons.support_agent_outlined, color: Color(0xFFD8B4FE)), title: Text('Support'), subtitle: Text('Use the Asternel support page to report issues.')),
     ]),
   );
