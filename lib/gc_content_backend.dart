@@ -1,0 +1,287 @@
+/// Supabase data and media operations for GC posts and reels.
+library;
+
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class GCContentItem {
+  final String id;
+  final String userId;
+  final String contentType;
+  final String caption;
+  final String? mediaPath;
+  final String? mediaMimeType;
+  final DateTime createdAt;
+  final String username;
+  final String fullName;
+  final String? avatarUrl;
+  final int likeCount;
+  final int commentCount;
+  final bool likedByMe;
+  final bool bookmarkedByMe;
+
+  const GCContentItem({
+    required this.id,
+    required this.userId,
+    required this.contentType,
+    required this.caption,
+    required this.mediaPath,
+    required this.mediaMimeType,
+    required this.createdAt,
+    required this.username,
+    required this.fullName,
+    required this.avatarUrl,
+    required this.likeCount,
+    required this.commentCount,
+    required this.likedByMe,
+    required this.bookmarkedByMe,
+  });
+
+  bool get isReel => contentType == 'reel';
+
+  factory GCContentItem.fromMap(
+    Map<String, dynamic> row, {
+    int likeCount = 0,
+    int commentCount = 0,
+    bool likedByMe = false,
+    bool bookmarkedByMe = false,
+  }) {
+    final profile = Map<String, dynamic>.from(row['profiles'] as Map);
+    return GCContentItem(
+      id: row['id'] as String,
+      userId: row['user_id'] as String,
+      contentType: row['content_type'] as String,
+      caption: row['caption'] as String? ?? '',
+      mediaPath: row['media_path'] as String?,
+      mediaMimeType: row['media_mime_type'] as String?,
+      createdAt: DateTime.parse(row['created_at'] as String),
+      username: profile['username'] as String,
+      fullName: profile['full_name'] as String,
+      avatarUrl: profile['avatar_url'] as String?,
+      likeCount: likeCount,
+      commentCount: commentCount,
+      likedByMe: likedByMe,
+      bookmarkedByMe: bookmarkedByMe,
+    );
+  }
+}
+
+class GCContentComment {
+  final String id;
+  final String postId;
+  final String userId;
+  final String body;
+  final DateTime createdAt;
+  final String username;
+  final String fullName;
+  final String? avatarUrl;
+
+  const GCContentComment({
+    required this.id,
+    required this.postId,
+    required this.userId,
+    required this.body,
+    required this.createdAt,
+    required this.username,
+    required this.fullName,
+    required this.avatarUrl,
+  });
+
+  factory GCContentComment.fromMap(Map<String, dynamic> row) {
+    final profile = Map<String, dynamic>.from(row['profiles'] as Map);
+    return GCContentComment(
+      id: row['id'] as String,
+      postId: row['post_id'] as String,
+      userId: row['user_id'] as String,
+      body: row['body'] as String,
+      createdAt: DateTime.parse(row['created_at'] as String),
+      username: profile['username'] as String,
+      fullName: profile['full_name'] as String,
+      avatarUrl: profile['avatar_url'] as String?,
+    );
+  }
+}
+
+class GCContentBackend {
+  GCContentBackend._();
+
+  static SupabaseClient get _client => Supabase.instance.client;
+
+  static String get _userId {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw AuthException('Please sign in to continue.');
+    return id;
+  }
+
+  static Future<List<GCContentItem>> fetchFeed({
+    String? contentType,
+    String? profileId,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    var query = _client.from('gc_content_posts').select(
+      '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
+    );
+    if (contentType != null) query = query.eq('content_type', contentType);
+    if (profileId != null) query = query.eq('user_id', profileId);
+    final rows = await query
+        .order('created_at', ascending: false)
+        .range(offset, offset + limit - 1);
+    if (rows.isEmpty) return const [];
+
+    final ids = rows.map((row) => row['id'] as String).toList();
+    final results = await Future.wait([
+      _client.from('gc_content_likes').select('post_id,user_id').inFilter('post_id', ids),
+      _client.from('gc_content_comments').select('post_id').inFilter('post_id', ids),
+      _client.from('gc_content_bookmarks').select('post_id').eq('user_id', _userId).inFilter('post_id', ids),
+    ]);
+    final likeRows = results[0] as List;
+    final commentRows = results[1] as List;
+    final bookmarkRows = results[2] as List;
+    final likeCounts = <String, int>{};
+    final commentCounts = <String, int>{};
+    final liked = <String>{};
+    final bookmarked = bookmarkRows.map((row) => row['post_id'] as String).toSet();
+    for (final row in likeRows) {
+      final id = row['post_id'] as String;
+      likeCounts[id] = (likeCounts[id] ?? 0) + 1;
+      if (row['user_id'] == _userId) liked.add(id);
+    }
+    for (final row in commentRows) {
+      final id = row['post_id'] as String;
+      commentCounts[id] = (commentCounts[id] ?? 0) + 1;
+    }
+    return rows.map((row) {
+      final id = row['id'] as String;
+      return GCContentItem.fromMap(
+        Map<String, dynamic>.from(row),
+        likeCount: likeCounts[id] ?? 0,
+        commentCount: commentCounts[id] ?? 0,
+        likedByMe: liked.contains(id),
+        bookmarkedByMe: bookmarked.contains(id),
+      );
+    }).toList(growable: false);
+  }
+
+  static Future<String> uploadMedia({
+    required Uint8List bytes,
+    required String extension,
+    required String mimeType,
+    required bool reel,
+  }) async {
+    final userId = _userId;
+    final maxBytes = reel ? 50 * 1024 * 1024 : 25 * 1024 * 1024;
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      throw ArgumentError(reel
+          ? 'Choose a video smaller than 50 MB.'
+          : 'Choose an image smaller than 25 MB.');
+    }
+    final allowed = reel
+        ? const {'video/mp4', 'video/webm', 'video/quicktime'}
+        : const {'image/jpeg', 'image/png', 'image/webp', 'image/gif'};
+    if (!allowed.contains(mimeType)) {
+      throw ArgumentError('This media format is not supported.');
+    }
+    final suffix = Random.secure().nextInt(1 << 32).toRadixString(16);
+    final ext = extension.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final path = '$userId/${DateTime.now().microsecondsSinceEpoch}_$suffix.$ext';
+    await _client.storage.from(reel ? 'gc-reel-media' : 'gc-post-media').uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: mimeType, upsert: false),
+    );
+    return path;
+  }
+
+  static Future<GCContentItem> createContent({
+    required String contentType,
+    required String caption,
+    Uint8List? mediaBytes,
+    String? extension,
+    String? mimeType,
+  }) async {
+    if (contentType != 'post' && contentType != 'reel') {
+      throw ArgumentError('Choose a post or reel.');
+    }
+    final text = caption.trim();
+    if (text.length > 2200) throw ArgumentError('Captions can be up to 2,200 characters.');
+    if (contentType == 'reel' && mediaBytes == null) {
+      throw ArgumentError('Choose a video for your reel.');
+    }
+    String? path;
+    if (mediaBytes != null) {
+      if (extension == null || mimeType == null) {
+        throw ArgumentError('Media details are missing.');
+      }
+      path = await uploadMedia(
+        bytes: mediaBytes,
+        extension: extension,
+        mimeType: mimeType,
+        reel: contentType == 'reel',
+      );
+    }
+    try {
+      final row = await _client.from('gc_content_posts').insert({
+        'user_id': _userId,
+        'content_type': contentType,
+        'caption': text,
+        'media_path': path,
+        'media_mime_type': mimeType,
+      }).select('*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)').single();
+      return GCContentItem.fromMap(Map<String, dynamic>.from(row));
+    } catch (_) {
+      if (path != null) {
+        await _client.storage.from(contentType == 'reel' ? 'gc-reel-media' : 'gc-post-media').remove([path]);
+      }
+      rethrow;
+    }
+  }
+
+  static Future<String> createMediaUrl(String path, {required bool reel}) {
+    return _client.storage.from(reel ? 'gc-reel-media' : 'gc-post-media').createSignedUrl(path, 86400);
+  }
+
+  static Future<void> toggleLike(String postId, {required bool liked}) async {
+    if (liked) {
+      await _client.from('gc_content_likes').delete().eq('post_id', postId).eq('user_id', _userId);
+    } else {
+      await _client.from('gc_content_likes').insert({'post_id': postId, 'user_id': _userId});
+    }
+  }
+
+  static Future<void> toggleBookmark(String postId, {required bool bookmarked}) async {
+    if (bookmarked) {
+      await _client.from('gc_content_bookmarks').delete().eq('post_id', postId).eq('user_id', _userId);
+    } else {
+      await _client.from('gc_content_bookmarks').insert({'post_id': postId, 'user_id': _userId});
+    }
+  }
+
+  static Future<List<GCContentComment>> fetchComments(String postId) async {
+    final rows = await _client.from('gc_content_comments').select(
+      'id,post_id,user_id,body,created_at,profiles!gc_content_comments_user_id_fkey(username,full_name,avatar_url)',
+    ).eq('post_id', postId).order('created_at', ascending: true).limit(100);
+    return rows.map(GCContentComment.fromMap).toList(growable: false);
+  }
+
+  static Future<void> addComment(String postId, String body) async {
+    final text = body.trim();
+    if (text.isEmpty || text.length > 1000) {
+      throw ArgumentError('Comments must contain 1–1,000 characters.');
+    }
+    await _client.from('gc_content_comments').insert({
+      'post_id': postId,
+      'user_id': _userId,
+      'body': text,
+    });
+  }
+
+  static Future<void> deleteContent(GCContentItem item) async {
+    await _client.from('gc_content_posts').delete().eq('id', item.id).eq('user_id', _userId);
+    if (item.mediaPath != null) {
+      await _client.storage.from(item.isReel ? 'gc-reel-media' : 'gc-post-media').remove([item.mediaPath!]);
+    }
+  }
+}
