@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -3010,18 +3011,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-
-  void confirmLogOut() {
-    setState(() => confirmLogoutExpanded = !confirmLogoutExpanded);
-  }
-
-  Future<void> _performLogOut() async {
-    if (signingOut) return;
-    setState(() { signingOut = true; confirmLogoutExpanded = false; });
-    await _gcSignOut(context);
-    if (mounted) setState(() => signingOut = false);
-  }
-
 
   Future<void> _shareProfile() async {
     await Clipboard.setData(
