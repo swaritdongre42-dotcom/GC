@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -3074,11 +3073,12 @@ class _ProfilePageState extends State<ProfilePage> {
               IconButton(
                 tooltip: 'Create post or reel',
                 onPressed: () async {
-                  final type = await Navigator.of(context).push<String>(
+                  final navigator = Navigator.of(context);
+                  final type = await navigator.push<String>(
                     MaterialPageRoute(builder: (_) => const GCContentTypePage()),
                   );
                   if (type == null || !mounted) return;
-                  final published = await Navigator.of(context).push<bool>(
+                  final published = await navigator.push<bool>(
                     MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
                   );
                   if (published == true && mounted) setState(() => profileContentVersion++);
