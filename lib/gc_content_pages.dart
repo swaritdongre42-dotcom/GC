@@ -374,7 +374,7 @@ class _GCContentCardState extends State<GCContentCard> {
           Text(_item.likeCount.toString(), style: const TextStyle(color: Colors.white60, fontSize: 12)),
           IconButton(onPressed: _comments, icon: const Icon(Icons.mode_comment_outlined, color: Colors.white70)),
           Text(_item.commentCount.toString(), style: const TextStyle(color: Colors.white60, fontSize: 12)),
-          IconButton(onPressed: () async { await Clipboard.setData(ClipboardData(text: _item.caption)); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caption copied.'))); }, icon: const Icon(Icons.send_outlined, color: Colors.white70)),
+          IconButton(onPressed: () async { await Clipboard.setData(ClipboardData(text: _item.caption)); if (!context.mounted) return; ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caption copied.'))); }, icon: const Icon(Icons.send_outlined, color: Colors.white70)),
           const Spacer(),
           IconButton(onPressed: _bookmark, icon: Icon(_item.bookmarkedByMe ? Icons.bookmark : Icons.bookmark_border, color: _item.bookmarkedByMe ? _contentAccent : Colors.white70)),
         ])),
