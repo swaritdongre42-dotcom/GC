@@ -120,12 +120,17 @@ class GCContentBackend {
     String? profileId,
     int offset = 0,
     int limit = 20,
+    List<String>? postIds,
   }) async {
     var query = _client.from('gc_content_posts').select(
       '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
     );
     if (contentType != null) query = query.eq('content_type', contentType);
     if (profileId != null) query = query.eq('user_id', profileId);
+    if (postIds != null) {
+      if (postIds.isEmpty) return const [];
+      query = query.inFilter('id', postIds);
+    }
     final rows = await query
         .order('created_at', ascending: false)
         .range(offset, offset + limit - 1);
@@ -237,6 +242,15 @@ class GCContentBackend {
       }
       rethrow;
     }
+  }
+
+  static Future<List<GCContentItem>> fetchSavedPosts() async {
+    final rows = await _client.from('gc_content_bookmarks')
+        .select('post_id')
+        .eq('user_id', _userId)
+        .order('created_at', ascending: false);
+    final ids = rows.map((row) => row['post_id'] as String).toList();
+    return fetchFeed(postIds: ids);
   }
 
   static Future<String> createMediaUrl(String path, {required bool reel}) {
