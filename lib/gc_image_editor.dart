@@ -26,11 +26,14 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
   double _ratio = 0;
   double _cropX = 0.5;
   double _cropY = 0.5;
+  double _sourceRatio = 1;
 
   @override
   void initState() {
     super.initState();
     _ratio = widget.aspectRatio;
+    final decoded = img.decodeImage(widget.bytes);
+    if (decoded != null) _sourceRatio = decoded.width / decoded.height;
   }
 
   void _save() {
@@ -101,15 +104,15 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                         aspectRatio: ratio,
                         child: GestureDetector(
                           onPanUpdate: (details) {
-                            final sourceRatio = _quarterTurns.isOdd
-                                ? 1 / (widget.bytes.length > 0 ? ratio : ratio)
-                                : ratio;
+                            final sourceRatio = _quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio;
                             final horizontal = sourceRatio > ratio;
                             setState(() {
                               if (horizontal) {
-                                _cropX = (_cropX + details.delta.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                                final overflow = constraints.maxHeight * sourceRatio - constraints.maxWidth;
+                                if (overflow > 0) _cropX = (_cropX - details.delta.dx / overflow).clamp(0.0, 1.0);
                               } else {
-                                _cropY = (_cropY + details.delta.dy / constraints.maxHeight).clamp(0.0, 1.0);
+                                final overflow = constraints.maxWidth / sourceRatio - constraints.maxHeight;
+                                if (overflow > 0) _cropY = (_cropY - details.delta.dy / overflow).clamp(0.0, 1.0);
                               }
                             });
                           },
@@ -187,7 +190,7 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
   }
 
   Widget _ratioButton(String label, double value) {
-    final selected = _ratio == (value == 0 ? widget.aspectRatio : value);
+    final selected = _ratio == value;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
