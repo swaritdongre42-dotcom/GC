@@ -1343,7 +1343,12 @@ class _HomePageState extends State<HomePage> {
         onOpenUserSearch: openUserSearch,
       ),
       const DropPage(),
-      GCContentPage(currentUserId: widget.profile.id),
+      GCContentPage(
+        currentUserId: widget.profile.id,
+        profile: widget.profile,
+        onProfileChanged: widget.onProfileChanged,
+        onSignOut: () => _gcSignOut(context),
+      ),
       ProfilePage(
         profile: widget.profile,
         email: widget.email,
