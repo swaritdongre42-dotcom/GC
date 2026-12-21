@@ -106,19 +106,27 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                     builder: (context, constraints) {
                       final sourceRatio = _quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio;
                       final ratio = _ratio > 0 ? _ratio : sourceRatio * _freeWidth / _freeHeight;
+                      final cropFractionX = _ratio == 0
+                          ? _freeWidth
+                          : sourceRatio > ratio ? ratio / sourceRatio : 1.0;
+                      final cropFractionY = _ratio == 0
+                          ? _freeHeight
+                          : sourceRatio < ratio ? sourceRatio / ratio : 1.0;
+                      final cropScale = _ratio == 0
+                          ? (sourceRatio > ratio ? 1 / _freeHeight : 1 / _freeWidth)
+                          : (sourceRatio > ratio ? sourceRatio / ratio : ratio / sourceRatio);
                       return AspectRatio(
                         aspectRatio: ratio,
                         child: GestureDetector(
                           onPanUpdate: (details) {
-                            final sourceRatio = _quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio;
-                            final horizontal = sourceRatio > ratio;
                             setState(() {
-                              if (horizontal) {
-                                final overflow = constraints.maxHeight * sourceRatio - constraints.maxWidth;
-                                if (overflow > 0) _cropX = (_cropX - details.delta.dx / overflow).clamp(0.0, 1.0).toDouble();
-                              } else {
-                                final overflow = constraints.maxWidth / sourceRatio - constraints.maxHeight;
-                                if (overflow > 0) _cropY = (_cropY - details.delta.dy / overflow).clamp(0.0, 1.0).toDouble();
+                              final overflowX = constraints.maxWidth * (1 - cropFractionX);
+                              final overflowY = constraints.maxHeight * (1 - cropFractionY);
+                              if (overflowX > 0) {
+                                _cropX = (_cropX - details.delta.dx / overflowX).clamp(0.0, 1.0).toDouble();
+                              }
+                              if (overflowY > 0) {
+                                _cropY = (_cropY - details.delta.dy / overflowY).clamp(0.0, 1.0).toDouble();
                               }
                             });
                           },
@@ -129,7 +137,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                               child: RotatedBox(
                                 quarterTurns: _quarterTurns,
                                 child: Transform.scale(
-                                  scaleX: _flipHorizontal ? -1 : 1,
+                                  scaleX: cropScale * (_flipHorizontal ? -1 : 1),
+                                  scaleY: cropScale,
                                   child: Image.memory(
                                     widget.bytes,
                                     fit: BoxFit.cover,
