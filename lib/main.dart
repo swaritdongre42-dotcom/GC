@@ -12,6 +12,7 @@ import 'gc_profile.dart';
 import 'gc_social_pages.dart';
 import 'gc_social_backend.dart';
 import 'gc_settings_page.dart';
+import 'gc_content_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1347,7 +1348,7 @@ class _HomePageState extends State<HomePage> {
         onOpenUserSearch: openUserSearch,
       ),
       const DropPage(),
-      const ContentPage(),
+      GCContentPage(currentUserId: widget.profile.id),
       ProfilePage(
         profile: widget.profile,
         email: widget.email,
@@ -1734,39 +1735,6 @@ class DropPage extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class ContentPage extends StatelessWidget {
-  const ContentPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.all(30),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.play_circle_outline, size: 54, color: GCApp.lilac),
-              SizedBox(height: 18),
-              Text(
-                'Content is coming next',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
-              ),
-              SizedBox(height: 8),
-              Text(
-                'There are no published videos or collections yet. Real community content will appear here when publishing is implemented.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54, height: 1.5),
-              ),
-            ],
           ),
         ),
       ),
