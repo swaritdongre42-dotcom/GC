@@ -63,7 +63,7 @@ class _GCContentPageState extends State<GCContentPage> {
             icon: const Icon(Icons.add_circle_outline_rounded, color: _contentAccent, size: 29)),
         ]),
       ),
-      Expanded(child: GCReelsFeed(key: ValueKey('reels-$_refreshKey'), currentUserId: widget.currentUserId)),
+      Expanded(child: GCContentFeed(key: ValueKey('content-$_refreshKey'), contentType: 'all', currentUserId: widget.currentUserId)),
     ]),
   );
 }
@@ -559,16 +559,147 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
   }
 }
 
-class GCProfileContent extends StatelessWidget {
+class GCProfileContent extends StatefulWidget {
   final String profileId;
   final String currentUserId;
   const GCProfileContent({super.key, required this.profileId, required this.currentUserId});
 
   @override
-  Widget build(BuildContext context) => GCContentFeed(
-    contentType: 'all',
-    profileId: profileId,
-    currentUserId: currentUserId,
+  State<GCProfileContent> createState() => _GCProfileContentState();
+}
+
+class _GCProfileContentState extends State<GCProfileContent> {
+  late Future<List<GCContentItem>> _items;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = GCContentBackend.fetchFeed(contentType: 'all', profileId: widget.profileId, limit: 60);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<GCContentItem>>(
+      future: _items,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 26),
+            child: Column(children: [
+              _GCProfileGridSkeleton(),
+              SizedBox(height: 12),
+              _GCProfileGridSkeleton(),
+            ]),
+          );
+        }
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text('Could not load this profile’s posts: ${snapshot.error}',
+              style: const TextStyle(color: Colors.white54)),
+          );
+        }
+        final items = snapshot.data ?? const <GCContentItem>[];
+        if (items.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 42),
+            child: Center(child: Text('No posts or reels yet', style: TextStyle(color: Colors.white54))),
+          );
+        }
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(top: 8),
+          itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 3,
+            mainAxisSpacing: 3,
+            childAspectRatio: 0.82,
+          ),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _GCProfileGridTile(
+              item: item,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => GCContentDetailPage(item: item, currentUserId: widget.currentUserId),
+              )),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _GCProfileGridSkeleton extends StatelessWidget {
+  const _GCProfileGridSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: List.generate(3, (_) => Expanded(
+      child: Container(
+        height: 112,
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(color: _contentSurface, borderRadius: BorderRadius.circular(7)),
+      ),
+    )),
+  );
+}
+
+class _GCProfileGridTile extends StatelessWidget {
+  final GCContentItem item;
+  final VoidCallback onTap;
+  const _GCProfileGridTile({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Stack(fit: StackFit.expand, children: [
+        Container(
+          color: const Color(0xFF211B35),
+          child: item.isReel
+              ? const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 38))
+              : item.mediaPath == null
+                  ? const Center(child: Icon(Icons.text_snippet_outlined, color: _contentAccent, size: 30))
+                  : FutureBuilder<String>(
+                      future: GCContentBackend.createMediaUrl(item.mediaPath!, reel: false),
+                      builder: (context, snapshot) => snapshot.hasData
+                          ? Image.network(snapshot.data!, fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Center(child: Icon(Icons.image_not_supported_outlined)))
+                          : const Center(child: Icon(Icons.image_outlined, color: Colors.white38)),
+                    ),
+        ),
+        if (item.isReel)
+          const Positioned(right: 6, top: 6, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20)),
+        if (item.caption.isNotEmpty)
+          const Positioned(left: 5, bottom: 5, child: Icon(Icons.short_text_rounded, color: Colors.white, size: 17)),
+      ]),
+    );
+  }
+}
+
+class GCContentDetailPage extends StatelessWidget {
+  final GCContentItem item;
+  final String currentUserId;
+  const GCContentDetailPage({super.key, required this.item, required this.currentUserId});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _contentBg,
+    appBar: AppBar(backgroundColor: _contentBg, title: Text(item.isReel ? 'Reel' : 'Post')),
+    body: ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        GCContentCard(
+          item: item,
+          currentUserId: currentUserId,
+          onChanged: (_) {},
+          onDeleted: () => Navigator.of(context).pop(),
+        ),
+      ],
+    ),
   );
 }
 
@@ -671,8 +802,37 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     }
   }
 
+  void _watchPlayback() {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    final value = controller.value;
+    if (value.isInitialized && value.duration > Duration.zero &&
+        value.position >= value.duration && !_completed) {
+      setState(() => _completed = true);
+      unawaited(controller.pause());
+    }
+  }
+
+  Future<void> _playOrRewatch() async {
+    final player = _controller;
+    if (player == null || !player.value.isInitialized) return;
+    if (_completed) {
+      await player.seekTo(Duration.zero);
+      if (!mounted) return;
+      setState(() => _completed = false);
+    }
+    _manuallyStarted = true;
+    await player.play();
+    if (mounted) setState(() {});
+  }
+
   @override
-  void dispose() { _controller?.dispose(); super.dispose(); }
+  void dispose() {
+    _controller?.removeListener(_watchPlayback);
+    _controller?.pause();
+    _controller?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -681,16 +841,22 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
           ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
           : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
-      Positioned.fill(child: GestureDetector(onTap: () {
-        final player = _controller;
-        if (player == null || !player.value.isInitialized) return;
-        if (player.value.isPlaying) {
-          player.pause();
-        } else {
-          player.play();
-        }
-        setState(() {});
-      }, child: const ColoredBox(color: Colors.transparent))),
+      if (controller != null && controller.value.isInitialized && !_completed)
+        Positioned.fill(child: GestureDetector(onTap: () {
+          if (controller.value.isPlaying) {
+            controller.pause();
+            setState(() {});
+          } else {
+            unawaited(_playOrRewatch());
+          }
+        }, child: const ColoredBox(color: Colors.transparent))),
+      if (controller != null && controller.value.isInitialized && !controller.value.isPlaying)
+        Positioned.fill(child: Center(child: FilledButton.icon(
+          onPressed: _completed ? _playOrRewatch : _playOrRewatch,
+          icon: Icon(_completed ? Icons.replay_rounded : Icons.play_arrow_rounded),
+          label: Text(_completed ? 'Rewatch' : 'Play reel'),
+          style: FilledButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: .65)),
+        ))),
       Positioned(left: 16, right: 78, bottom: 24, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('@${widget.item.username}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
         if (widget.item.caption.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(widget.item.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(shadows: [Shadow(color: Colors.black, blurRadius: 6)]))),
