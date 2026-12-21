@@ -2981,22 +2981,26 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF11111C),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: .055)),
+          if (value.isPrivate && !canViewContent)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF11111C),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white.withValues(alpha: .055)),
+              ),
+              child: const Text(
+                'This account is private. Become friends to view its private content.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
+              ),
+            )
+          else
+            GCProfileContent(
+              profileId: value.id,
+              currentUserId: GCBackend.currentUser?.id ?? '',
             ),
-            child: Text(
-              value.isPrivate && !canViewContent
-                  ? 'This account is private. Become friends to view its private content.'
-                  : 'Posts are not available in this GC stage yet.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
-            ),
-          ),
         ],
       ),
     );
