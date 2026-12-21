@@ -1330,65 +1330,80 @@ class _GCMediaMessage extends StatefulWidget {
 }
 
 class _GCMediaMessageState extends State<_GCMediaMessage> {
-  late Future<String> mediaUrl;
+  String? mediaUrl;
+  bool loading = true;
+  int refreshCount = 0;
 
   @override
   void initState() {
     super.initState();
-    mediaUrl = GCSocialBackend.createMediaUrl(widget.message.mediaPath!);
+    _refresh();
   }
 
   @override
   void didUpdateWidget(covariant _GCMediaMessage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.message.mediaPath != widget.message.mediaPath) {
-      mediaUrl = GCSocialBackend.createMediaUrl(widget.message.mediaPath!);
+      refreshCount = 0;
+      _refresh();
     }
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() { loading = true; mediaUrl = null; });
+    try {
+      final url = await GCSocialBackend.createMediaUrl(widget.message.mediaPath!);
+      if (mounted) setState(() { mediaUrl = url; loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  void _retryExpiredUrl() {
+    if (refreshCount >= 2 || loading) return;
+    refreshCount++;
+    _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    final message = widget.message;
-    return FutureBuilder<String>(
-      future: mediaUrl,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const SizedBox(
-            width: 180,
-            height: 90,
-            child: Center(child: Text('Media unavailable')),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const SizedBox(
-            width: 180,
-            height: 120,
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          );
-        }
-        if (message.type == GCMessageType.video) {
-          return _GCVideoPlayer(key: ValueKey(message.id), url: snapshot.data!);
-        }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            snapshot.data!,
-            width: 220,
-            fit: BoxFit.cover,
-            loadingBuilder: (context, child, progress) => progress == null
-                ? child
-                : const SizedBox(width: 180, height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
-            errorBuilder: (_, _, _) => const SizedBox(width: 180, height: 90, child: Center(child: Text('Media unavailable'))),
-          ),
-        );
-      },
+    if (loading) {
+      return const SizedBox(width: 180, height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+    }
+    final url = mediaUrl;
+    if (url == null) {
+      return SizedBox(width: 180, height: 90, child: Center(child: TextButton(onPressed: _retryExpiredUrl, child: const Text('Reload media'))));
+    }
+    if (widget.message.type == GCMessageType.video) {
+      return _GCVideoPlayer(key: ValueKey(url), url: url, onExpired: _retryExpiredUrl);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        url,
+        width: 220,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : const SizedBox(width: 180, height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+        errorBuilder: (_, _, _) {
+          if (refreshCount == 0) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _retryExpiredUrl();
+            });
+          }
+          return SizedBox(width: 180, height: 90, child: Center(child: TextButton(onPressed: _retryExpiredUrl, child: const Text('Reload media'))));
+        },
+      ),
     );
   }
 }
 
 class _GCVideoPlayer extends StatefulWidget {
   final String url;
-  const _GCVideoPlayer({super.key, required this.url});
+  final VoidCallback onExpired;
+  const _GCVideoPlayer({super.key, required this.url, required this.onExpired});
 
   @override
   State<_GCVideoPlayer> createState() => _GCVideoPlayerState();
@@ -1416,27 +1431,32 @@ class _GCVideoPlayerState extends State<_GCVideoPlayer> {
     return FutureBuilder<void>(
       future: initialized,
       builder: (context, snapshot) {
-        if (snapshot.hasError) return const SizedBox(width: 200, height: 110, child: Center(child: Text('Video unavailable')));
-        if (snapshot.connectionState != ConnectionState.done) return const SizedBox(width: 200, height: 110, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+        if (snapshot.hasError) {
+          return SizedBox(
+            width: 200,
+            height: 110,
+            child: Center(child: TextButton(onPressed: widget.onExpired, child: const Text('Reload video'))),
+          );
+        }
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(width: 200, height: 110, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+        }
         return SizedBox(
           width: 230,
-          child: Column(
-            children: [
-              AspectRatio(aspectRatio: controller.value.aspectRatio, child: VideoPlayer(controller)),
-              IconButton(
-                onPressed: () => setState(() {
-                  controller.value.isPlaying ? controller.pause() : controller.play();
-                }),
-                icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle, size: 34),
-              ),
-            ],
-          ),
+          child: Column(children: [
+            AspectRatio(aspectRatio: controller.value.aspectRatio, child: VideoPlayer(controller)),
+            IconButton(
+              onPressed: () => setState(() {
+                controller.value.isPlaying ? controller.pause() : controller.play();
+              }),
+              icon: Icon(controller.value.isPlaying ? Icons.pause_circle : Icons.play_circle, size: 34),
+            ),
+          ]),
         );
       },
     );
   }
 }
-
 
 /// A real, read-only list of the selected account's accepted GC friends.
 class GCFriendsListPage extends StatefulWidget {
