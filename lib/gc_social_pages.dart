@@ -675,14 +675,65 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? selectedMessageId;
   late final Stream<List<Map<String, dynamic>>> messages;
   StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
+  RealtimeChannel? typingChannel;
+  Timer? typingStopTimer;
+  Timer? otherTypingTimer;
+  bool isTyping = false;
+  bool otherTyping = false;
 
   @override
   void initState() {
     super.initState();
     nicknameController = TextEditingController();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
+    typingChannel = GCSocialBackend.watchTyping(
+      widget.conversation.id,
+      _onOtherTypingChanged,
+    );
     _loadPreferences();
     _watchSharedTheme();
+  }
+
+  void _onOtherTypingChanged(bool typing) {
+    if (!mounted) return;
+    otherTypingTimer?.cancel();
+    if (typing) {
+      setState(() => otherTyping = true);
+      otherTypingTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => otherTyping = false);
+      });
+    } else if (otherTyping) {
+      setState(() => otherTyping = false);
+    }
+  }
+
+  void _onComposerChanged(String value) {
+    if (value.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+    typingStopTimer?.cancel();
+    if (!isTyping) {
+      isTyping = true;
+      _broadcastTyping(true);
+    }
+    typingStopTimer = Timer(const Duration(seconds: 2), _stopTyping);
+  }
+
+  void _broadcastTyping(bool typing) {
+    final channel = typingChannel;
+    if (channel == null) return;
+    unawaited(
+      GCSocialBackend.sendTyping(channel, typing).catchError((Object _) {}),
+    );
+  }
+
+  void _stopTyping() {
+    typingStopTimer?.cancel();
+    typingStopTimer = null;
+    if (!isTyping) return;
+    isTyping = false;
+    _broadcastTyping(false);
   }
 
   void _watchSharedTheme() {
@@ -921,6 +972,17 @@ class _GCConversationPageState extends State<GCConversationPage> {
   @override
   void dispose() {
     themeSubscription?.cancel();
+    typingStopTimer?.cancel();
+    otherTypingTimer?.cancel();
+    final channel = typingChannel;
+    if (channel != null) {
+      if (isTyping) {
+        unawaited(
+          GCSocialBackend.sendTyping(channel, false).catchError((Object _) {}),
+        );
+      }
+      unawaited(GCSocialBackend.stopWatchingTyping(channel));
+    }
     controller.dispose();
     nicknameController.dispose();
     super.dispose();
@@ -974,6 +1036,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
   Future<void> send() async {
     final text = controller.text.trim();
     if (text.isEmpty || sending) return;
+    _stopTyping();
     setState(() {
       sending = true;
       errorText = null;
@@ -1021,7 +1084,14 @@ class _GCConversationPageState extends State<GCConversationPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(nickname?.isNotEmpty == true ? nickname! : widget.otherPerson.fullName, style: const TextStyle(fontSize: 16)),
-                Text(widget.otherPerson.handle, style: const TextStyle(fontSize: 11, color: Color(0xFFD8B4FE))),
+                Text(
+                  otherTyping ? 'Typing…' : widget.otherPerson.handle,
+                  style: TextStyle(
+                    fontSize: otherTyping ? 11 : 11,
+                    color: otherTyping ? _accentColor : const Color(0xFFD8B4FE),
+                    fontWeight: otherTyping ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
               ],
             ),
           ],
@@ -1200,6 +1270,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                         minLines: 1,
                         maxLines: 5,
                         textCapitalization: TextCapitalization.sentences,
+                        onChanged: _onComposerChanged,
                         onSubmitted: (_) => send(),
                         decoration: InputDecoration(
                           hintText: 'Message…',
