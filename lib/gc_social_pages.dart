@@ -1540,6 +1540,10 @@ class _GCFriendsListPageState extends State<GCFriendsListPage> {
                   ),
                   title: Text(person.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(person.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => PublicProfilePage(username: person.username)),
+                  ),
                 );
               },
             ),
