@@ -57,9 +57,11 @@ class _GCNotificationsPageState extends State<GCNotificationsPage> {
         });
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update notifications: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update notifications: $error')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _markingAll = false);
     }
@@ -89,9 +91,11 @@ class _GCNotificationsPageState extends State<GCNotificationsPage> {
         });
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update notification: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update notification: $error')),
+        );
+      }
     }
   }
 
