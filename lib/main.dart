@@ -2797,6 +2797,34 @@ class _GCProfileBanner extends StatelessWidget {
   }
 }
 
+class _GCPublicProfileSkeleton extends StatelessWidget {
+  const _GCPublicProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(18),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(height: 150, decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(20))),
+      const SizedBox(height: 16),
+      Row(children: [
+        const CircleAvatar(radius: 48, backgroundColor: Color(0xFF29223B)),
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(height: 13, width: 145, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8))),
+          const SizedBox(height: 10),
+          Container(height: 9, width: 90, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .06), borderRadius: BorderRadius.circular(8))),
+        ])),
+      ]),
+      const SizedBox(height: 20),
+      Container(height: 42, decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(14))),
+      const SizedBox(height: 16),
+      Row(children: List.generate(3, (_) => Expanded(child: Container(height: 112, margin: const EdgeInsets.all(2), decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(8)))))),
+      const SizedBox(height: 5),
+      Row(children: List.generate(3, (_) => Expanded(child: Container(height: 112, margin: const EdgeInsets.all(2), decoration: BoxDecoration(color: GCApp.surface, borderRadius: BorderRadius.circular(8)))))),
+    ]),
+  );
+}
+
 class PublicProfilePage extends StatefulWidget {
   final String username;
 
@@ -2913,7 +2941,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
       body: SafeArea(
         child: Center(
           child: loading
-              ? const CircularProgressIndicator(color: GCApp.lilac, strokeWidth: 2.4)
+              ? const _GCPublicProfileSkeleton()
               : errorText != null
                   ? Padding(
                       padding: const EdgeInsets.all(28),
