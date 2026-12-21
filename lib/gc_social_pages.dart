@@ -1032,8 +1032,8 @@ class _GCConversationPageState extends State<GCConversationPage> {
       errorText = null;
     });
     try {
-      final sourceBytes = await file.readAsBytes();
       final navigator = Navigator.of(context);
+      final sourceBytes = await file.readAsBytes();
       final bytes = !video && type != GCMessageType.gif
           ? await navigator.push<Uint8List>(
               MaterialPageRoute(builder: (_) => GCImageEditorPage(
