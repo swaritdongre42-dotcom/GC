@@ -1423,89 +1423,65 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Column(
-        children: [
-          _homeHeader(context),
-          Expanded(
-            child: GCContentFeed(
-              key: const ValueKey('gc-home-post-feed'),
-              contentType: 'post',
-              currentUserId: GCBackend.currentUser?.id ?? '',
-            ),
+      child: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
+          SliverAppBar(
+            pinned: true,
+            floating: false,
+            automaticallyImplyLeading: false,
+            backgroundColor: const Color(0xFF160D22),
+            surfaceTintColor: Colors.transparent,
+            toolbarHeight: 66,
+            titleSpacing: 20,
+            title: const Text('GC', style: TextStyle(
+              fontSize: 38, fontWeight: FontWeight.w900,
+              fontStyle: FontStyle.italic, color: GCApp.lilac, letterSpacing: -2,
+            )),
+            actions: [
+              IconButton(tooltip: 'Search users', onPressed: widget.onOpenUserSearch,
+                icon: const Icon(Icons.search_rounded, color: GCApp.lilac)),
+              IconButton(tooltip: 'Friends', onPressed: widget.onOpenFriends,
+                icon: const Icon(Icons.people_outline, color: Colors.white)),
+              const SizedBox(width: 8),
+            ],
           ),
+          SliverToBoxAdapter(child: _greetingBanner()),
         ],
+        body: GCContentFeed(
+          key: const ValueKey('gc-home-post-feed'),
+          contentType: 'post',
+          currentUserId: GCBackend.currentUser?.id ?? '',
+        ),
       ),
     );
   }
 
-  Widget _homeHeader(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 10, 16, 18),
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF21132F), Color(0xFF11101F), GCApp.background],
+  Widget _greetingBanner() => Container(
+    margin: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+    constraints: const BoxConstraints(minHeight: 194),
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: [Color(0xFF3B2457), Color(0xFF171629), Color(0xFF10111F)],
       ),
+      boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 25)],
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          const Expanded(
-            child: Text('GC', style: TextStyle(
-              fontSize: 38, fontWeight: FontWeight.w900,
-              fontStyle: FontStyle.italic, color: GCApp.lilac, letterSpacing: -2,
-            )),
-          ),
-          IconButton(
-            tooltip: 'Search users',
-            onPressed: widget.onOpenUserSearch,
-            icon: const Icon(Icons.search_rounded, color: GCApp.lilac),
-          ),
-          IconButton(
-            tooltip: 'Friends',
-            onPressed: widget.onOpenFriends,
-            icon: const Icon(Icons.people_outline, color: Colors.white),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Container(
-          constraints: const BoxConstraints(minHeight: 194),
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: GCApp.lilac.withValues(alpha: .18)),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF3B2457), Color(0xFF171629), Color(0xFF10111F)],
-            ),
-            boxShadow: [BoxShadow(color: GCApp.primary.withValues(alpha: .12), blurRadius: 25)],
-          ),
-          child: Stack(children: [
-            Positioned(
-              right: 8, top: 0,
-              child: Icon(Icons.nightlight_round, size: 76, color: GCApp.lilac.withValues(alpha: .12)),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Good morning,', style: TextStyle(color: Colors.white70, fontSize: 15)),
-                Text('${widget.firstName} ✦', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
-                const Text('Better days. Same chaos.', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                const SizedBox(height: 16),
-                const Text(
-                  'Your space on GC starts here.',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ],
-            ),
-          ]),
-        ),
-      ],
-    ),
+    child: Stack(children: [
+      Positioned(right: 8, top: 0,
+        child: Icon(Icons.nightlight_round, size: 76, color: GCApp.lilac.withValues(alpha: .12))),
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Good morning,', style: TextStyle(color: Colors.white70, fontSize: 15)),
+        Text('${widget.firstName} ✦', maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold)),
+        const Text('Better days. Same chaos.', style: TextStyle(color: Colors.white70, fontSize: 13)),
+        const SizedBox(height: 16),
+        const Text('Your space on GC starts here.', style: TextStyle(color: Colors.white70, fontSize: 13)),
+      ]),
+    ]),
   );
 
 
@@ -2997,10 +2973,7 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  bool signingOut = false;
   bool profileMenuExpanded = false;
-  bool confirmLogoutExpanded = false;
-  int selectedContentTab = 0;
 
   Future<void> editProfile() async {
     final updated = await Navigator.of(context).push<GCProfile>(
@@ -3067,10 +3040,7 @@ class _ProfilePageState extends State<ProfilePage> {
         showSettings();
         return;
       case 'support':
-        showSettings();
-        return;
-      case 'logout':
-        confirmLogOut();
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GCAboutPage()));
         return;
     }
   }
@@ -3098,6 +3068,11 @@ class _ProfilePageState extends State<ProfilePage> {
                     letterSpacing: -0.3,
                   ),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: showSettings,
+                icon: const Icon(Icons.settings_outlined, color: GCApp.lilac),
               ),
               IconButton(
                 tooltip: 'Profile options',
@@ -3143,38 +3118,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     onTap: () => _onMenuSelected('support'),
                   ),
                 ),
-                Material(
-                  color: GCApp.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  child: ListTile(
-                    leading: const Icon(Icons.logout_rounded, color: Color(0xFFFF8A9A)),
-                    title: const Text('Log out', style: TextStyle(color: Color(0xFFFF8A9A))),
-                    onTap: confirmLogOut,
-                  ),
-                ),
-              ]),
-            ),
-          if (confirmLogoutExpanded)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2A1A25),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: const Color(0xFFFF8A9A).withValues(alpha: .25)),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Log out of GC?', style: TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 5),
-                const Text('You will need to sign in again on this device.', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                Row(children: [
-                  TextButton(onPressed: () => setState(() => confirmLogoutExpanded = false), child: const Text('Cancel')),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: signingOut ? null : _performLogOut,
-                    child: Text(signingOut ? 'Logging out…' : 'Log out'),
-                  ),
-                ]),
               ]),
             ),
           const SizedBox(height: 18),
@@ -3268,21 +3211,6 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           const SizedBox(height: 12),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: signingOut ? null : confirmLogOut,
-            icon: const Icon(Icons.logout_rounded, size: 17),
-            label: Text(signingOut ? 'Logging out…' : 'Log out'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFFF8A9A),
-              side: BorderSide(
-                color: const Color(0xFFFF8A9A).withValues(alpha: 0.35),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
-            ),
-          ),
           const SizedBox(height: 17),
           const Center(
             child: Text(
