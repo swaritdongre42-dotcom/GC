@@ -12,6 +12,7 @@ import 'gc_social_backend.dart';
 import 'gc_settings_page.dart';
 import 'gc_content_pages.dart';
 import 'gc_notifications_page.dart';
+import 'gc_content_notifications_backend.dart';
 import 'gc_image_editor.dart';
 
 Future<void> main() async {
@@ -1339,6 +1340,7 @@ class _HomePageState extends State<HomePage> {
       GCChatsPage(key: ValueKey(chatsRefreshVersion), currentUserId: widget.profile.id, onOpenSearch: openUserSearch, onOpenProfile: openPublicProfile),
       HomeFeedPage(
         firstName: widget.profile.firstName,
+        currentUserId: widget.profile.id,
         onOpenFriends: openFriends,
         onOpenUserSearch: openUserSearch,
       ),
@@ -1456,7 +1458,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               IconButton(tooltip: 'Friends', onPressed: widget.onOpenFriends,
                 icon: const Icon(Icons.people_outline, color: Colors.white)),
               IconButton(tooltip: 'Notifications', onPressed: openNotifications,
-                icon: const Icon(Icons.notifications_none_rounded, color: GCApp.lilac)),
+                icon: Stack(clipBehavior: Clip.none, children: [\n                  const Icon(Icons.notifications_none_rounded, color: GCApp.lilac),\n                  if (_hasUnreadNotifications) Positioned(right: -1, top: -1, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: const Color(0xFFFF4D67), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF160D22), width: 1.5)))),\n                ])),
               const SizedBox(width: 4),
             ],
           ),
