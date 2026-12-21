@@ -975,13 +975,18 @@ class _GCConversationPageState extends State<GCConversationPage> {
     typingStopTimer?.cancel();
     otherTypingTimer?.cancel();
     final channel = typingChannel;
+    final wasTyping = isTyping;
     if (channel != null) {
-      if (isTyping) {
-        unawaited(
-          GCSocialBackend.sendTyping(channel, false).catchError((Object _) {}),
-        );
-      }
-      unawaited(GCSocialBackend.stopWatchingTyping(channel));
+      unawaited(() async {
+        if (wasTyping) {
+          try {
+            await GCSocialBackend.sendTyping(channel, false);
+          } catch (_) {}
+        }
+        try {
+          await GCSocialBackend.stopWatchingTyping(channel);
+        } catch (_) {}
+      }());
     }
     controller.dispose();
     nicknameController.dispose();
@@ -1087,7 +1092,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                 Text(
                   otherTyping ? 'Typing…' : widget.otherPerson.handle,
                   style: TextStyle(
-                    fontSize: otherTyping ? 11 : 11,
+                    fontSize: 11,
                     color: otherTyping ? _accentColor : const Color(0xFFD8B4FE),
                     fontWeight: otherTyping ? FontWeight.w600 : FontWeight.normal,
                   ),
