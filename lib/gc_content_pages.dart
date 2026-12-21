@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -116,7 +115,7 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       if (!mounted) return;
       setState(() { _bytes = data; _extension = ext; _mimeType = mime; _fileName = file.name; _error = null; });
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not open media: ' + error.toString());
+      if (mounted) setState(() => _error = 'Could not open media: $error');
     }
   }
 
@@ -137,7 +136,7 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not publish. ' + error.toString());
+      if (mounted) setState(() => _error = 'Could not publish. $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -170,7 +169,7 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
               const SizedBox(height: 10),
               Text(_fileName ?? (_isReel ? 'Choose a video' : 'Add a photo'), maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 5),
-              Text(_bytes == null ? 'Select from your gallery' : 'Tap to replace · ' + (_bytes!.length / (1024 * 1024)).toStringAsFixed(1) + ' MB', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              Text(_bytes == null ? 'Select from your gallery' : 'Tap to replace · ${(_bytes!.length / (1024 * 1024)).toStringAsFixed(1)} MB', style: const TextStyle(color: Colors.white54, fontSize: 12)),
             ]),
           ),
         ),
@@ -234,7 +233,7 @@ class _GCContentFeedState extends State<GCContentFeed> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     if (_error != null) {
-      return RefreshIndicator(onRefresh: _load, child: ListView(children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\n' + _error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))]));
+      return RefreshIndicator(onRefresh: _load, child: ListView(children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))]));
     }
     if (_items.isEmpty) {
       return RefreshIndicator(onRefresh: _load, child: ListView(children: const [
@@ -276,7 +275,7 @@ class GCContentCard extends StatefulWidget {
 
 class _GCContentCardState extends State<GCContentCard> {
   late GCContentItem _item;
-  bool _busy = false;
+  bool _likeInProgress = false;
 
   @override
   void initState() { super.initState(); _item = widget.item; }
@@ -301,13 +300,16 @@ class _GCContentCardState extends State<GCContentCard> {
   }
 
   Future<void> _like() async {
-    if (_busy) return;
+    if (_likeInProgress) return;
+    setState(() => _likeInProgress = true);
     final wasLiked = _item.likedByMe;
     _update(liked: !wasLiked, likes: (_item.likeCount + (wasLiked ? -1 : 1)).clamp(0, 1 << 30));
     try { await GCContentBackend.toggleLike(_item.id, liked: wasLiked); }
     catch (_) {
-      _update(liked: wasLiked, likes: ( _item.likeCount + (wasLiked ? 1 : -1)).clamp(0, 1 << 30));
+      _update(liked: wasLiked, likes: (_item.likeCount + (wasLiked ? 1 : -1)).clamp(0, 1 << 30));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update like.')));
+    } finally {
+      if (mounted) setState(() => _likeInProgress = false);
     }
   }
 
@@ -342,9 +344,9 @@ class _GCContentCardState extends State<GCContentCard> {
         ],
       ),
     );
-    if (yes != true) return;
+    if (yes != true || !context.mounted) return;
     try { await GCContentBackend.deleteContent(_item); widget.onDeleted(); }
-    catch (error) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete: ' + error.toString()))); }
+    catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete: $error'))); }
   }
 
   @override
@@ -356,7 +358,7 @@ class _GCContentCardState extends State<GCContentCard> {
         ListTile(
           leading: CircleAvatar(backgroundColor: const Color(0xFF29223B), backgroundImage: _item.avatarUrl == null ? null : NetworkImage(_item.avatarUrl!), child: _item.avatarUrl == null ? const Icon(Icons.person_outline, color: _contentAccent) : null),
           title: Text(_item.fullName, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('@' + _item.username, style: const TextStyle(color: _contentAccent, fontSize: 12)),
+          subtitle: Text('@${_item.username}', style: const TextStyle(color: _contentAccent, fontSize: 12)),
           trailing: _item.userId == widget.currentUserId ? PopupMenuButton<String>(onSelected: (value) { if (value == 'delete') _delete(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete post'))]) : null,
         ),
         if (_item.mediaPath != null) _GCPostMedia(path: _item.mediaPath!),
@@ -559,7 +561,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load reels.\n' + _error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))));
+    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load reels.\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))));
     if (_reels.isEmpty) return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.video_collection_outlined, size: 52, color: _contentAccent),
       SizedBox(height: 14),
@@ -636,15 +638,19 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     return Stack(fit: StackFit.expand, children: [
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
           ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
-          : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n' + _error!, textAlign: TextAlign.center))),
+          : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
       Positioned.fill(child: GestureDetector(onTap: () {
         final player = _controller;
         if (player == null || !player.value.isInitialized) return;
-        if (player.value.isPlaying) { player.pause(); } else { player.play(); }
+        if (player.value.isPlaying) {
+          player.pause();
+        } else {
+          player.play();
+        }
         setState(() {});
       }, child: const ColoredBox(color: Colors.transparent))),
       Positioned(left: 16, right: 78, bottom: 24, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('@' + widget.item.username, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
+        Text('@${widget.item.username}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
         if (widget.item.caption.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(widget.item.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(shadows: [Shadow(color: Colors.black, blurRadius: 6)]))),
       ])),
       Positioned(right: 10, bottom: 28, child: Column(children: [
