@@ -7,11 +7,13 @@ import 'gc_social_backend.dart';
 class GCSettingsPage extends StatefulWidget {
   final GCProfile profile;
   final ValueChanged<GCProfile> onProfileChanged;
+  final Future<void> Function() onSignOut;
 
   const GCSettingsPage({
     super.key,
     required this.profile,
     required this.onProfileChanged,
+    required this.onSignOut,
   });
 
   @override
@@ -24,6 +26,8 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
   bool loadingBlocks = true;
   List<String> blockedIds = const [];
   String? errorText;
+  bool signingOut = false;
+  bool deletingAccount = false;
 
   @override
   void initState() {
@@ -75,6 +79,53 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
       setState(() => blockedIds = blockedIds.where((item) => item != id).toList());
     } catch (e) {
       if (mounted) setState(() => errorText = 'Could not unblock account: $e');
+    }
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF171625),
+        title: const Text('Delete your GC account?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('This permanently removes your account and associated GC data. This action cannot be undone.'),
+            const SizedBox(height: 16),
+            const Text('Type DELETE to confirm.', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(hintText: 'DELETE'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB83B55)),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim() == 'DELETE'),
+            child: const Text('Permanently delete'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (confirmed != true || !mounted) return;
+    setState(() { deletingAccount = true; errorText = null; });
+    try {
+      await GCBackend.deleteAccount();
+      // The Supabase auth event returns the app to the signed-out screen.
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Account deletion failed. Your account has not been confirmed as deleted. $e');
+    } finally {
+      if (mounted) setState(() => deletingAccount = false);
     }
   }
 
@@ -156,6 +207,34 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
                 ],
               ),
             ),
+          const SizedBox(height: 28),
+          const Text('ACCOUNT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+            child: Column(children: [
+              ListTile(
+                leading: const Icon(Icons.logout_rounded, color: Color(0xFFD8B4FE)),
+                title: const Text('Log out', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Sign out of GC on this device.'),
+                trailing: signingOut ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                onTap: signingOut || deletingAccount ? null : () async {
+                  setState(() { signingOut = true; errorText = null; });
+                  try { await widget.onSignOut(); }
+                  catch (e) { if (mounted) setState(() => errorText = 'Could not log out: $e'); }
+                  finally { if (mounted) setState(() => signingOut = false); }
+                },
+              ),
+              const Divider(height: 1, color: Colors.white10),
+              ListTile(
+                leading: const Icon(Icons.delete_forever_outlined, color: Color(0xFFFF8A9A)),
+                title: const Text('Delete account', style: TextStyle(color: Color(0xFFFF8A9A), fontWeight: FontWeight.w700)),
+                subtitle: const Text('Permanently delete your GC account and data.'),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                onTap: deletingAccount || signingOut ? null : _confirmDeleteAccount,
+              ),
+            ]),
+          ),
           if (errorText != null) ...[
             const SizedBox(height: 16),
             Text(errorText!, style: const TextStyle(color: Colors.redAccent)),
