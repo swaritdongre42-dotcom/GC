@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_backend.dart';
+import 'gc_content_pages.dart';
 
 class GCSettingsPage extends StatefulWidget {
   final GCProfile profile;
@@ -251,37 +252,20 @@ class GCSavedPostsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final userId = GCBackend.currentUser?.id;
     return Scaffold(
       backgroundColor: const Color(0xFF090912),
       appBar: AppBar(
         backgroundColor: const Color(0xFF090912),
         title: const Text('Saved posts'),
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.bookmark_border_rounded, size: 48, color: Color(0xFFD8B4FE)),
-              SizedBox(height: 16),
-              Text('Your saved posts', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-              SizedBox(height: 8),
-              Text(
-                'Saved posts will appear here and remain visible only to you.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54, height: 1.5),
-              ),
-              SizedBox(height: 12),
-              Text(
-                'Saving will become active when GC posts are connected to the post service.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white38, fontSize: 11, height: 1.45),
-              ),
-            ],
-          ),
-        ),
-      ),
+      body: userId == null
+          ? const Center(child: Text('Sign in to view saved posts.'))
+          : GCContentFeed(
+              contentType: 'post',
+              currentUserId: userId,
+              savedOnly: true,
+            ),
     );
   }
 }
