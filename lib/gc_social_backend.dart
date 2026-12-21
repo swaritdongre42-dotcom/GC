@@ -441,7 +441,7 @@ class GCSocialBackend {
   }
 
   static Future<String> createMediaUrl(String path) {
-    return _client.storage.from('gc-chat-media').createSignedUrl(path, 3600);
+    return _client.storage.from('gc-chat-media').createSignedUrl(path, 86400);
   }
 
   static Stream<List<Map<String, dynamic>>> watchMessages(
