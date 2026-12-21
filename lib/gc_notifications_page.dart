@@ -4,6 +4,33 @@ import 'package:flutter/material.dart';
 import 'gc_backend.dart';
 import 'gc_content_notifications_backend.dart';
 
+class _GCNotificationSkeleton extends StatelessWidget {
+  const _GCNotificationSkeleton();
+
+  @override
+  Widget build(BuildContext context) => ListView.builder(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+    itemCount: 7,
+    itemBuilder: (_, _) => Container(
+      height: 76,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        const CircleAvatar(radius: 22, backgroundColor: Color(0xFF302342)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(height: 10, width: 190, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8))),
+          const SizedBox(height: 9),
+          Container(height: 8, width: 110, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .06), borderRadius: BorderRadius.circular(8))),
+        ])),
+        const SizedBox(width: 10),
+        Container(width: 22, height: 22, decoration: const BoxDecoration(color: Color(0xFF302342), shape: BoxShape.circle)),
+      ]),
+    ),
+  );
+}
+
 class GCNotificationsPage extends StatefulWidget {
   const GCNotificationsPage({super.key});
 
@@ -127,7 +154,7 @@ class _GCNotificationsPageState extends State<GCNotificationsPage> {
       body: !signedIn
           ? const Center(child: Text('Sign in to view your notifications.', style: TextStyle(color: Colors.white60)))
           : _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const _GCNotificationSkeleton()
               : _error != null
                   ? Center(child: Padding(
                       padding: const EdgeInsets.all(24),
