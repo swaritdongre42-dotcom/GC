@@ -55,12 +55,12 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
       var cropWidth = decoded.width;
       var cropHeight = decoded.height;
       if (_ratio > 0 && sourceRatio > _ratio) {
-        cropWidth = (decoded.height * _ratio).round().clamp(1, decoded.width);
+        cropWidth = (decoded.height * _ratio).round().clamp(1, decoded.width).toInt();
       } else if (_ratio > 0 && sourceRatio < _ratio) {
         cropHeight = (decoded.width / _ratio).round().clamp(1, decoded.height).toInt();
       }
-      final x = ((decoded.width - cropWidth) * _cropX).round().clamp(0, decoded.width - cropWidth);
-      final y = ((decoded.height - cropHeight) * _cropY).round().clamp(0, decoded.height - cropHeight);
+      final x = ((decoded.width - cropWidth) * _cropX).round().clamp(0, decoded.width - cropWidth).toInt();
+      final y = ((decoded.height - cropHeight) * _cropY).round().clamp(0, decoded.height - cropHeight).toInt();
       final cropped = img.copyCrop(
         decoded,
         x: x,
@@ -109,10 +109,10 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                             setState(() {
                               if (horizontal) {
                                 final overflow = constraints.maxHeight * sourceRatio - constraints.maxWidth;
-                                if (overflow > 0) _cropX = (_cropX - details.delta.dx / overflow).clamp(0.0, 1.0);
+                                if (overflow > 0) _cropX = (_cropX - details.delta.dx / overflow).clamp(0.0, 1.0).toDouble();
                               } else {
                                 final overflow = constraints.maxWidth / sourceRatio - constraints.maxHeight;
-                                if (overflow > 0) _cropY = (_cropY - details.delta.dy / overflow).clamp(0.0, 1.0);
+                                if (overflow > 0) _cropY = (_cropY - details.delta.dy / overflow).clamp(0.0, 1.0).toDouble();
                               }
                             });
                           },
