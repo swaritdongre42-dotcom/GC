@@ -237,7 +237,7 @@ void main() {
       expect(find.text('Design Team'), findsNothing);
     });
 
-    testWidgets('Home search opens the real user search page', (tester) async {
+    testWidgets('Home notifications open and user search works', (tester) async {
       await pumpHome(tester);
 
       expect(find.byTooltip('Notifications'), findsOneWidget);
