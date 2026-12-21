@@ -69,6 +69,14 @@ class GCContentNotificationsBackend {
         .toList(growable: false);
   }
 
+  static Stream<List<Map<String, dynamic>>> watchForCurrentUser() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return const Stream.empty();
+    return _client.from('gc_content_notifications')
+        .stream(primaryKey: ['id'])
+        .eq('recipient_id', userId);
+  }
+
   static Future<void> markRead(String notificationId) async {
     if (_client.auth.currentUser == null) return;
     await _client
