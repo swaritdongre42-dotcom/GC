@@ -99,7 +99,7 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                   padding: const EdgeInsets.all(18),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final ratio = _ratio > 0 ? _ratio : constraints.maxWidth / constraints.maxHeight;
+                      final ratio = _ratio > 0 ? _ratio : (_quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio);
                       return AspectRatio(
                         aspectRatio: ratio,
                         child: GestureDetector(
