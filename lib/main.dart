@@ -3085,6 +3085,7 @@ class _ProfilePageState extends State<ProfilePage> {
         builder: (_) => GCSettingsPage(
           profile: widget.profile,
           onProfileChanged: widget.onProfileChanged,
+          onSignOut: () => _gcSignOut(context),
         ),
       ),
     );
