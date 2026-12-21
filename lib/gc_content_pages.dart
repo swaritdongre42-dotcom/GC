@@ -581,9 +581,37 @@ class _GCReelPlayer extends StatefulWidget {
 class _GCReelPlayerState extends State<_GCReelPlayer> {
   VideoPlayerController? _controller;
   String? _error;
+  late bool _liked;
+  late int _likes;
 
   @override
-  void initState() { super.initState(); unawaited(_init()); }
+  void initState() {
+    super.initState();
+    _liked = widget.item.likedByMe;
+    _likes = widget.item.likeCount;
+    unawaited(_init());
+  }
+
+  Future<void> _toggleLike() async {
+    final previous = _liked;
+    setState(() { _liked = !_liked; _likes = (_likes + (previous ? -1 : 1)).clamp(0, 1 << 30); });
+    try {
+      await GCContentBackend.toggleLike(widget.item.id, liked: previous);
+    } catch (_) {
+      if (mounted) setState(() { _liked = previous; _likes = (_likes + (previous ? 1 : -1)).clamp(0, 1 << 30); });
+    }
+  }
+
+  Future<void> _openComments() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => GCCommentsPage(item: widget.item)),
+    );
+  }
+
+  Future<void> _share() async {
+    await Clipboard.setData(ClipboardData(text: widget.item.caption));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reel caption copied.')));
+  }
 
   Future<void> _init() async {
     try {
@@ -615,9 +643,17 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
         if (player.value.isPlaying) { player.pause(); } else { player.play(); }
         setState(() {});
       }, child: const ColoredBox(color: Colors.transparent))),
-      Positioned(left: 16, right: 74, bottom: 24, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Positioned(left: 16, right: 78, bottom: 24, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('@' + widget.item.username, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 6)])),
         if (widget.item.caption.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(widget.item.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(shadows: [Shadow(color: Colors.black, blurRadius: 6)]))),
+      ])),
+      Positioned(right: 10, bottom: 28, child: Column(children: [
+        IconButton(onPressed: _toggleLike, icon: Icon(_liked ? Icons.favorite : Icons.favorite_border, color: _liked ? const Color(0xFFFF7298) : Colors.white, size: 30)),
+        Text(_likes.toString(), style: const TextStyle(fontSize: 11, shadows: [Shadow(color: Colors.black, blurRadius: 5)])),
+        const SizedBox(height: 12),
+        IconButton(onPressed: _openComments, icon: const Icon(Icons.mode_comment_outlined, color: Colors.white, size: 28)),
+        const SizedBox(height: 12),
+        IconButton(onPressed: _share, icon: const Icon(Icons.send_outlined, color: Colors.white, size: 28)),
       ])),
     ]);
   }
