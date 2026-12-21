@@ -13,20 +13,26 @@ async function collectUserObjects(
   prefix: string,
   userId: string,
 ): Promise<string[]> {
-  const { data, error } = await admin.storage.from(bucket).list(prefix, {
-    limit: 1000,
-    offset: 0,
-  });
-  if (error) throw error;
   const paths: string[] = [];
-  for (const item of (data ?? []) as StorageEntry[]) {
-    const path = prefix ? `${prefix}/${item.name}` : item.name;
-    if (item.id) {
-      const segments = path.split("/");
-      if (segments.includes(userId)) paths.push(path);
-    } else {
-      paths.push(...await collectUserObjects(admin, bucket, path, userId));
+  let offset = 0;
+  while (true) {
+    const { data, error } = await admin.storage.from(bucket).list(prefix, {
+      limit: 1000,
+      offset,
+    });
+    if (error) throw error;
+    const entries = (data ?? []) as StorageEntry[];
+    for (const item of entries) {
+      const path = prefix ? `${prefix}/${item.name}` : item.name;
+      if (item.id) {
+        const segments = path.split("/");
+        if (segments.includes(userId)) paths.push(path);
+      } else {
+        paths.push(...await collectUserObjects(admin, bucket, path, userId));
+      }
     }
+    if (entries.length < 1000) break;
+    offset += 1000;
   }
   return paths;
 }
