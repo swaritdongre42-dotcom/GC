@@ -52,7 +52,7 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
       if (sourceRatio > _ratio) {
         cropWidth = (decoded.height * _ratio).round().clamp(1, decoded.width);
       } else {
-        cropHeight = (decoded.width / _ratio).round().clamp(1, decoded.height);
+        cropHeight = (decoded.width / _ratio).round().clamp(1, decoded.height).toInt();
       }
       final x = ((decoded.width - cropWidth) / 2).round();
       final y = ((decoded.height - cropHeight) / 2).round();
