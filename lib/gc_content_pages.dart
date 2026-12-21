@@ -260,35 +260,48 @@ class _GCContentFeedState extends State<GCContentFeed> {
 
   @override
   Widget build(BuildContext context) {
+    // Profile feeds are nested in a parent scroll view. Let that parent
+    // handle scrolling and size this list to its contents.
+    final embedded = widget.profileId != null;
     if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     if (_error != null) {
-      return RefreshIndicator(onRefresh: _load, child: ListView(children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))]));
+      final list = ListView(
+        shrinkWrap: embedded,
+        physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))],
+      );
+      return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
     }
     if (_items.isEmpty) {
-      return RefreshIndicator(onRefresh: _load, child: ListView(children: const [
-        SizedBox(height: 120),
-        Icon(Icons.dynamic_feed_outlined, size: 48, color: _contentAccent),
-        SizedBox(height: 14),
-        Center(child: Text('No posts yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-        SizedBox(height: 7),
-        Center(child: Text('Share the first post with your GC community.', style: TextStyle(color: Colors.white54))),
-      ]));
+      final list = ListView(
+        shrinkWrap: embedded,
+        physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        children: const [
+          SizedBox(height: 120),
+          Icon(Icons.dynamic_feed_outlined, size: 48, color: _contentAccent),
+          SizedBox(height: 14),
+          Center(child: Text('No posts yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          SizedBox(height: 7),
+          Center(child: Text('Share the first post with your GC community.', style: TextStyle(color: Colors.white54))),
+        ],
+      );
+      return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
     }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
-        itemCount: _items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 14),
-        itemBuilder: (context, index) => GCContentCard(
-          key: ValueKey(_items[index].id),
-          item: _items[index],
-          currentUserId: widget.currentUserId,
-          onChanged: (next) => setState(() => _items[index] = next),
-          onDeleted: () => setState(() => _items.removeAt(index)),
-        ),
+    final list = ListView.separated(
+      shrinkWrap: embedded,
+      physics: embedded ? const NeverScrollableScrollPhysics() : null,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+      itemCount: _items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 14),
+      itemBuilder: (context, index) => GCContentCard(
+        key: ValueKey(_items[index].id),
+        item: _items[index],
+        currentUserId: widget.currentUserId,
+        onChanged: (next) => setState(() => _items[index] = next),
+        onDeleted: () => setState(() => _items.removeAt(index)),
       ),
     );
+    return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
   }
 }
 
