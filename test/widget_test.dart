@@ -268,11 +268,12 @@ void main() {
       expect(find.text('Test User'), findsOneWidget);
       expect(find.text('@testuser'), findsNWidgets(2));
       expect(find.text('Testing GC.'), findsOneWidget);
-      expect(find.text('Log out'), findsOneWidget);
 
-      // Profile options expand inline; account details open as a full page.
+      // Profile options expand inline and expose account actions.
       await tester.tap(find.byTooltip('Profile options'));
       await tester.pumpAndSettle();
+      expect(find.text('Log out'), findsOneWidget);
+      expect(find.text('Settings and privacy'), findsOneWidget);
       await tester.tap(find.text('Account details'));
       await tester.pumpAndSettle();
 
