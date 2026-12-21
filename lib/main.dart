@@ -11,6 +11,7 @@ import 'gc_social_pages.dart';
 import 'gc_social_backend.dart';
 import 'gc_settings_page.dart';
 import 'gc_content_pages.dart';
+import 'gc_image_editor.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -2974,6 +2975,7 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool profileMenuExpanded = false;
+  int profileContentVersion = 0;
 
   Future<void> editProfile() async {
     final updated = await Navigator.of(context).push<GCProfile>(
@@ -3070,6 +3072,20 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               IconButton(
+                tooltip: 'Create post or reel',
+                onPressed: () async {
+                  final type = await Navigator.of(context).push<String>(
+                    MaterialPageRoute(builder: (_) => const GCContentTypePage()),
+                  );
+                  if (type == null || !mounted) return;
+                  final published = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
+                  );
+                  if (published == true && mounted) setState(() => profileContentVersion++);
+                },
+                icon: const Icon(Icons.add_circle_outline_rounded, color: GCApp.lilac),
+              ),
+              IconButton(
                 tooltip: 'Settings',
                 onPressed: showSettings,
                 icon: const Icon(Icons.settings_outlined, color: GCApp.lilac),
@@ -3098,15 +3114,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
                     title: const Text('Account details'),
                     onTap: () => _onMenuSelected('account'),
-                  ),
-                ),
-                Material(
-                  color: GCApp.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  child: ListTile(
-                    leading: const Icon(Icons.settings_outlined, color: GCApp.lilac),
-                    title: const Text('Settings and privacy'),
-                    onTap: () => _onMenuSelected('settings'),
                   ),
                 ),
                 Material(
@@ -3206,6 +3213,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           const SizedBox(height: 22),
           GCProfileContent(
+            key: ValueKey('${profile.id}-$profileContentVersion'),
             profileId: profile.id,
             currentUserId: GCBackend.currentUser?.id ?? profile.id,
           ),
@@ -3361,18 +3369,19 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
-      final bytes = await picked.readAsBytes();
-      final extension = picked.name.contains('.')
-          ? picked.name.split('.').last.toLowerCase()
-          : 'jpg';
+      final sourceBytes = await picked.readAsBytes();
       if (!mounted) return;
-      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      if (sourceBytes.isEmpty || sourceBytes.length > 5 * 1024 * 1024) {
         setState(() => errorText = 'Choose an image smaller than 5 MB.');
         return;
       }
+      final bytes = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => GCImageEditorPage(bytes: sourceBytes, aspectRatio: 1, title: 'Edit profile photo')),
+      );
+      if (bytes == null || !mounted) return;
       setState(() {
         selectedAvatarBytes = bytes;
-        selectedAvatarExtension = extension;
+        selectedAvatarExtension = 'jpg';
         removeAvatarRequested = false;
         errorText = null;
       });
@@ -3392,20 +3401,19 @@ class _EditProfilePageState extends State<_EditProfilePage> {
         imageQuality: 88,
       );
       if (picked == null || !mounted) return;
-      final bytes = await picked.readAsBytes();
-      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      final sourceBytes = await picked.readAsBytes();
       if (!mounted) return;
-      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+      if (sourceBytes.isEmpty || sourceBytes.length > 8 * 1024 * 1024) {
         setState(() => errorText = 'Choose a banner image smaller than 8 MB.');
         return;
       }
-      if (!{'jpg', 'jpeg', 'png', 'webp'}.contains(extension)) {
-        setState(() => errorText = 'Choose a JPG, PNG or WebP banner image.');
-        return;
-      }
+      final bytes = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => GCImageEditorPage(bytes: sourceBytes, aspectRatio: 16 / 9, title: 'Edit profile banner')),
+      );
+      if (bytes == null || !mounted) return;
       setState(() {
         selectedBannerBytes = bytes;
-        selectedBannerExtension = extension;
+        selectedBannerExtension = 'jpg';
         removeBannerRequested = false;
         usePresetBannerRequested = false;
         errorText = null;
