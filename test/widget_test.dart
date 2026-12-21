@@ -247,14 +247,16 @@ void main() {
       expect(find.text('Search by someone’s name or GC username.'), findsOneWidget);
     });
 
-    testWidgets('Content tab shows an empty state until real publishing exists', (tester) async {
+    testWidgets('Content tab exposes real post and reel publishing', (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Content'));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Content is coming next'), findsOneWidget);
-      expect(find.text('Visual edits'), findsNothing);
+      expect(find.text('Posts'), findsOneWidget);
+      expect(find.text('Reels'), findsOneWidget);
+      expect(find.byTooltip('Create post or reel'), findsOneWidget);
+      expect(find.text('Content is coming next'), findsNothing);
     });
 
     testWidgets('Profile tab shows the profile and account details use the GC username as ID', (tester) async {
