@@ -8,6 +8,8 @@ import 'package:video_player/video_player.dart';
 import 'gc_image_editor.dart';
 
 import 'gc_content_backend.dart';
+import 'gc_profile.dart';
+import 'gc_settings_page.dart';
 
 const _contentBg = Color(0xFF090912);
 const _contentSurface = Color(0xFF171625);
@@ -16,7 +18,16 @@ const _contentPurple = Color(0xFF8B5CF6);
 
 class GCContentPage extends StatefulWidget {
   final String currentUserId;
-  const GCContentPage({super.key, required this.currentUserId});
+  final GCProfile profile;
+  final ValueChanged<GCProfile> onProfileChanged;
+  final Future<void> Function() onSignOut;
+  const GCContentPage({
+    super.key,
+    required this.currentUserId,
+    required this.profile,
+    required this.onProfileChanged,
+    required this.onSignOut,
+  });
 
   @override
   State<GCContentPage> createState() => _GCContentPageState();
@@ -44,7 +55,11 @@ class _GCContentPageState extends State<GCContentPage> {
         child: Row(children: [
           const Expanded(child: Text('Reels', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
           IconButton(tooltip: 'Settings', onPressed: () {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GCContentSettingsInfoPage()));
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => GCSettingsPage(
+              profile: widget.profile,
+              onProfileChanged: widget.onProfileChanged,
+              onSignOut: widget.onSignOut,
+            )));
           }, icon: const Icon(Icons.settings_outlined, color: _contentAccent)),
           IconButton(tooltip: 'Create post or reel', onPressed: _create,
             icon: const Icon(Icons.add_circle_outline_rounded, color: _contentAccent, size: 29)),
@@ -75,20 +90,6 @@ class GCContentTypePage extends StatelessWidget {
         onTap: () => Navigator.pop(context, 'reel'),
       ),
     ]),
-  );
-}
-
-class GCContentSettingsInfoPage extends StatelessWidget {
-  const GCContentSettingsInfoPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _contentBg,
-    appBar: AppBar(backgroundColor: _contentBg, title: const Text('Content settings')),
-    body: const Padding(
-      padding: EdgeInsets.all(22),
-      child: Text('Manage saved content and privacy from Profile → Settings and privacy.',
-        style: TextStyle(color: Colors.white70, height: 1.5)),
-    ),
   );
 }
 
