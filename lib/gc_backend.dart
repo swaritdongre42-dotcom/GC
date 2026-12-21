@@ -117,7 +117,7 @@ class GCBackend {
   static SupabaseClient get _client => Supabase.instance.client;
 
   /// The signed-in user, restored from the device on a cold start.
-  static User? get currentUser => _client.auth.currentUser;
+  static User? get currentUser => _initialized ? _client.auth.currentUser : null;
 
   /// Emits whenever the user signs in or out or the session changes. Errors
   /// (for example a failed background token refresh) arrive as stream errors,
