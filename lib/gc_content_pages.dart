@@ -868,9 +868,14 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     final value = controller.value;
     if (value.isInitialized && value.duration > Duration.zero &&
         value.position >= value.duration && !_completed) {
-      setState(() => _completed = true);
-      unawaited(controller.pause());
+      _completed = true;
+      unawaited(_pauseCompletedPlayback(controller));
     }
+  }
+
+  Future<void> _pauseCompletedPlayback(VideoPlayerController controller) async {
+    await controller.pause();
+    if (mounted) setState(() {});
   }
 
   Future<void> _playOrRewatch() async {
