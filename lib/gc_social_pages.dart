@@ -10,6 +10,7 @@ import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_backend.dart';
 import 'gc_social_models.dart';
+import 'gc_image_editor.dart';
 
 String _safeSocialText(String? value) {
   if (value == null || value.isEmpty) return '';
@@ -799,12 +800,20 @@ class _GCConversationPageState extends State<GCConversationPage> {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
     if (picked == null || !mounted) return;
+    final sourceBytes = await picked.readAsBytes();
+    if (!mounted) return;
+    final editedBytes = await Navigator.of(context).push<Uint8List>(
+      MaterialPageRoute(builder: (_) => GCImageEditorPage(
+        bytes: sourceBytes, aspectRatio: 16 / 9, title: 'Edit chat background',
+      )),
+    );
+    if (editedBytes == null || !mounted) return;
     setState(() { sending = true; errorText = null; });
     try {
-      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      const extension = 'jpg';
       final path = await GCSocialBackend.uploadSharedChatBackground(
         conversationId: widget.conversation.id,
-        bytes: await picked.readAsBytes(),
+        bytes: editedBytes,
         extension: extension,
       );
       await GCSocialBackend.saveSharedChatTheme(
@@ -1023,12 +1032,22 @@ class _GCConversationPageState extends State<GCConversationPage> {
       errorText = null;
     });
     try {
-      final bytes = await file.readAsBytes();
+      final sourceBytes = await file.readAsBytes();
+      final bytes = !video && type != GCMessageType.gif
+          ? await Navigator.of(context).push<Uint8List>(
+              MaterialPageRoute(builder: (_) => GCImageEditorPage(
+                bytes: sourceBytes, aspectRatio: 4 / 5, title: 'Edit chat photo',
+              )),
+            )
+          : sourceBytes;
+      if (bytes == null || !mounted) return;
+      final uploadExtension = !video && type != GCMessageType.gif ? 'jpg' : extension;
+      final uploadMime = !video && type != GCMessageType.gif ? 'image/jpeg' : mime;
       await GCSocialBackend.uploadMediaMessage(
         conversationId: widget.conversation.id,
         bytes: bytes,
-        extension: extension,
-        mimeType: mime,
+        extension: uploadExtension,
+        mimeType: uploadMime,
         type: type,
       );
     } catch (e) {
