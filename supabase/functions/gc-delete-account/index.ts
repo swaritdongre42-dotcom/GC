@@ -76,7 +76,11 @@ Deno.serve(async (request) => {
     // Remove private objects owned by this account before deleting the auth user.
     // Objects shared by a conversation are not removed unless their path is
     // explicitly scoped to this user's UUID.
+    const { data: buckets, error: bucketError } = await admin.storage.listBuckets();
+    if (bucketError) throw bucketError;
+    const availableBuckets = new Set((buckets ?? []).map((bucket) => bucket.name));
     for (const bucket of ["gc-avatars", "gc-profile-banners", "gc-chat-media", "gc-post-media", "gc-reel-media"]) {
+      if (!availableBuckets.has(bucket)) continue;
       const paths = await collectUserObjects(admin, bucket, "", user.id);
       for (let offset = 0; offset < paths.length; offset += 100) {
         const { error } = await admin.storage.from(bucket).remove(paths.slice(offset, offset + 100));
