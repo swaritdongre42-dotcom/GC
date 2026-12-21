@@ -51,7 +51,7 @@ class _GCContentPageState extends State<GCContentPage> {
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 10, 12, 8),
         child: Row(children: [
-          const Expanded(child: Text('Reels', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
+          const Expanded(child: Text('Content', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
           IconButton(tooltip: 'Settings', onPressed: () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => GCSettingsPage(
               profile: widget.profile,
