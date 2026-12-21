@@ -1393,11 +1393,13 @@ class _HomePageState extends State<HomePage> {
 
 class HomeFeedPage extends StatefulWidget {
   final String firstName;
+  final String currentUserId;
   final VoidCallback onOpenFriends;
   final VoidCallback onOpenUserSearch;
   const HomeFeedPage({
     super.key,
     required this.firstName,
+    required this.currentUserId,
     required this.onOpenFriends,
     required this.onOpenUserSearch,
   });
@@ -1408,11 +1410,33 @@ class HomeFeedPage extends StatefulWidget {
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
   final Map<int, List<Map<String, String>>> postComments = {};
+  StreamSubscription<List<Map<String, dynamic>>>? _notificationSubscription;
+  bool _hasUnreadNotifications = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationSubscription = GCContentNotificationsBackend.watchForCurrentUser().listen((rows) {
+      if (!mounted) return;
+      setState(() => _hasUnreadNotifications = rows.any((row) => row['read_at'] == null));
+    }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+    super.dispose();
+  }
 
   Future<void> openNotifications() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => const GCNotificationsPage()),
     );
+    if (!mounted) return;
+    try {
+      final rows = await GCContentNotificationsBackend.fetchLatest();
+      if (mounted) setState(() => _hasUnreadNotifications = rows.any((item) => !item.isRead));
+    } catch (_) {}
   }
   Future<void> openComments(int id, String postName) async {
     await Navigator.of(context).push<void>(
@@ -1458,16 +1482,35 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               IconButton(tooltip: 'Friends', onPressed: widget.onOpenFriends,
                 icon: const Icon(Icons.people_outline, color: Colors.white)),
               IconButton(tooltip: 'Notifications', onPressed: openNotifications,
-                icon: Stack(clipBehavior: Clip.none, children: [\n                  const Icon(Icons.notifications_none_rounded, color: GCApp.lilac),\n                  if (_hasUnreadNotifications) Positioned(right: -1, top: -1, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: const Color(0xFFFF4D67), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF160D22), width: 1.5)))),\n                ])),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(Icons.notifications_none_rounded, color: GCApp.lilac),
+                    if (_hasUnreadNotifications)
+                      Positioned(
+                        right: -1,
+                        top: -1,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF4D67),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFF160D22), width: 1.5),
+                          ),
+                        ),
+                      ),
+                  ],
+                )),
               const SizedBox(width: 4),
             ],
           ),
           SliverToBoxAdapter(child: _greetingBanner()),
         ],
         body: GCContentFeed(
-          key: const ValueKey('gc-home-post-feed'),
-          contentType: 'post',
-          currentUserId: GCBackend.currentUser?.id ?? '',
+          key: const ValueKey('gc-home-mixed-feed'),
+          contentType: 'all',
+          currentUserId: widget.currentUserId,
         ),
       ),
     );
