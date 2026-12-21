@@ -350,7 +350,8 @@ class GCContentCard extends StatefulWidget {
   final String currentUserId;
   final ValueChanged<GCContentItem> onChanged;
   final VoidCallback onDeleted;
-  const GCContentCard({super.key, required this.item, required this.currentUserId, required this.onChanged, required this.onDeleted});
+  final bool playReel;
+  const GCContentCard({super.key, required this.item, required this.currentUserId, required this.onChanged, required this.onDeleted, this.playReel = false});
   @override
   State<GCContentCard> createState() => _GCContentCardState();
 }
@@ -451,7 +452,22 @@ class _GCContentCardState extends State<GCContentCard> {
         ),
         if (_item.mediaPath != null)
           _item.isReel
-              ? SizedBox(height: 340, child: _GCReelPlayer(item: _item))
+              ? widget.playReel
+                  ? SizedBox(height: 340, child: _GCReelPlayer(item: _item))
+                  : InkWell(
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => GCContentDetailPage(item: _item, currentUserId: widget.currentUserId),
+                      )),
+                      child: Container(
+                        height: 250,
+                        color: const Color(0xFF211B35),
+                        child: const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.play_circle_fill_rounded, color: _contentAccent, size: 52),
+                          SizedBox(height: 8),
+                          Text('Open reel', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                        ])),
+                      ),
+                    )
               : _GCPostMedia(path: _item.mediaPath!),
         if (_item.caption.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Text(_item.caption, style: const TextStyle(height: 1.45))),
         Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 4), child: Row(children: [
@@ -739,6 +755,7 @@ class GCContentDetailPage extends StatelessWidget {
           currentUserId: currentUserId,
           onChanged: (_) {},
           onDeleted: () => Navigator.of(context).pop(),
+          playReel: true,
         ),
       ],
     ),
