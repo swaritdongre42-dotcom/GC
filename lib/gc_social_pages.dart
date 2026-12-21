@@ -1462,11 +1462,13 @@ class _GCVideoPlayerState extends State<_GCVideoPlayer> {
 class GCFriendsListPage extends StatefulWidget {
   final String userId;
   final String profileName;
+  final ValueChanged<GCProfile> onOpenProfile;
 
   const GCFriendsListPage({
     super.key,
     required this.userId,
     required this.profileName,
+    required this.onOpenProfile,
   });
 
   @override
