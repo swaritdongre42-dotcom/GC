@@ -261,7 +261,18 @@ class _GCContentFeedState extends State<GCContentFeed> {
     // Profile feeds are nested in a parent scroll view. Let that parent
     // handle scrolling and size this list to its contents.
     final embedded = widget.profileId != null;
-    if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    if (_loading) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+        children: const [
+          _GCContentCardSkeleton(),
+          SizedBox(height: 14),
+          _GCContentCardSkeleton(),
+          SizedBox(height: 14),
+          _GCContentCardSkeleton(),
+        ],
+      );
+    }
     if (_error != null) {
       final list = ListView(
         shrinkWrap: embedded,
@@ -301,6 +312,37 @@ class _GCContentFeedState extends State<GCContentFeed> {
     );
     return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
   }
+}
+
+class _GCContentCardSkeleton extends StatelessWidget {
+  const _GCContentCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: _contentSurface,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white.withValues(alpha: .05)),
+    ),
+    padding: const EdgeInsets.all(14),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const CircleAvatar(radius: 19, backgroundColor: Color(0xFF29223B)),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(height: 11, width: 112, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8))),
+          const SizedBox(height: 7),
+          Container(height: 8, width: 76, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .06), borderRadius: BorderRadius.circular(8))),
+        ])),
+      ]),
+      const SizedBox(height: 14),
+      Container(height: 260, decoration: BoxDecoration(color: const Color(0xFF211B35), borderRadius: BorderRadius.circular(12))),
+      const SizedBox(height: 14),
+      Container(height: 9, width: 180, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(8))),
+      const SizedBox(height: 9),
+      Container(height: 9, width: 110, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .06), borderRadius: BorderRadius.circular(8))),
+    ]),
+  );
 }
 
 class GCContentCard extends StatefulWidget {
@@ -794,8 +836,8 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       final controller = VideoPlayerController.networkUrl(Uri.parse(url));
       _controller = controller;
       await controller.initialize();
-      await controller.setLooping(true);
-      await controller.play();
+      await controller.setLooping(false);
+      controller.addListener(_watchPlayback);
       if (mounted) setState(() {});
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
