@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'gc_image_editor.dart';
 
 import 'gc_content_backend.dart';
 
@@ -123,9 +124,19 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
         setState(() => _error = 'That media format is not supported.');
         return;
       }
-      final data = await file.readAsBytes();
+      final sourceData = await file.readAsBytes();
       if (!mounted) return;
-      setState(() { _bytes = data; _extension = ext; _mimeType = mime; _fileName = file.name; _error = null; });
+      final data = _isReel ? sourceData : await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => GCImageEditorPage(bytes: sourceData, aspectRatio: 4 / 5, title: 'Edit post photo')),
+      );
+      if (data == null || !mounted) return;
+      setState(() {
+        _bytes = data;
+        _extension = _isReel ? ext : 'jpg';
+        _mimeType = _isReel ? mime : 'image/jpeg';
+        _fileName = file.name;
+        _error = null;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = 'Could not open media: $error');
     }
@@ -384,7 +395,10 @@ class _GCContentCardState extends State<GCContentCard> {
           subtitle: Text('@${_item.username}', style: const TextStyle(color: _contentAccent, fontSize: 12)),
           trailing: _item.userId == widget.currentUserId ? PopupMenuButton<String>(onSelected: (value) { if (value == 'delete') _delete(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete post'))]) : null,
         ),
-        if (_item.mediaPath != null) _GCPostMedia(path: _item.mediaPath!),
+        if (_item.mediaPath != null)
+          _item.isReel
+              ? SizedBox(height: 340, child: _GCReelPlayer(item: _item))
+              : _GCPostMedia(path: _item.mediaPath!),
         if (_item.caption.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Text(_item.caption, style: const TextStyle(height: 1.45))),
         Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 4), child: Row(children: [
           IconButton(onPressed: _like, icon: Icon(_item.likedByMe ? Icons.favorite : Icons.favorite_border, color: _item.likedByMe ? const Color(0xFFFF7298) : Colors.white70)),
