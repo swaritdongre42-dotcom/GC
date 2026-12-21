@@ -253,8 +253,8 @@ void main() {
       await tester.tap(find.text('Content'));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Posts'), findsOneWidget);
       expect(find.text('Reels'), findsOneWidget);
+      expect(find.text('Posts'), findsNothing);
       expect(find.byTooltip('Create post or reel'), findsOneWidget);
       expect(find.text('Content is coming next'), findsNothing);
     });
@@ -272,8 +272,16 @@ void main() {
       // Profile options expand inline and expose account actions.
       await tester.tap(find.byTooltip('Profile options'));
       await tester.pumpAndSettle();
+      expect(find.text('Log out'), findsNothing);
+      expect(find.text('Settings and privacy'), findsNothing);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
       expect(find.text('Log out'), findsOneWidget);
-      expect(find.text('Settings and privacy'), findsOneWidget);
+      expect(find.text('About GC'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Profile options'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Account details'));
       await tester.pumpAndSettle();
 
