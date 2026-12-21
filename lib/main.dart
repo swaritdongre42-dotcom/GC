@@ -2894,7 +2894,13 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                       expanded: true,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => GCFriendsListPage(userId: value.id, profileName: value.fullName),
+                          builder: (_) => GCFriendsListPage(
+                            userId: value.id,
+                            profileName: value.fullName,
+                            onOpenProfile: (friend) => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => PublicProfilePage(username: friend.username)),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -3145,7 +3151,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       expanded: true,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => GCFriendsListPage(userId: profile.id, profileName: profile.fullName),
+                          builder: (_) => GCFriendsListPage(
+                            userId: profile.id,
+                            profileName: profile.fullName,
+                            onOpenProfile: (friend) => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => PublicProfilePage(username: friend.username)),
+                            ),
+                          ),
                         ),
                       ),
                     ),
