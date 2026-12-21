@@ -817,6 +817,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   String? _error;
   late bool _liked;
   late int _likes;
+  bool _completed = false;
 
   @override
   void initState() {
@@ -910,7 +911,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
         }, child: const ColoredBox(color: Colors.transparent))),
       if (controller != null && controller.value.isInitialized && !controller.value.isPlaying)
         Positioned.fill(child: Center(child: FilledButton.icon(
-          onPressed: _completed ? _playOrRewatch : _playOrRewatch,
+          onPressed: _playOrRewatch,
           icon: Icon(_completed ? Icons.replay_rounded : Icons.play_arrow_rounded),
           label: Text(_completed ? 'Rewatch' : 'Play reel'),
           style: FilledButton.styleFrom(backgroundColor: Colors.black.withValues(alpha: .65)),
