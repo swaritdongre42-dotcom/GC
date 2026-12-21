@@ -1430,34 +1430,14 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: _homeHeader(context)),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(30),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.dynamic_feed_outlined,
-                        size: 52, color: GCApp.lilac.withValues(alpha: .8)),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Your feed is getting ready',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Real posts and stories will appear here when publishing is connected.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white54, height: 1.5),
-                    ),
-                  ],
-                ),
-              ),
+      child: Column(
+        children: [
+          _homeHeader(context),
+          Expanded(
+            child: GCContentFeed(
+              key: const ValueKey('gc-home-post-feed'),
+              contentType: 'post',
+              currentUserId: GCBackend.currentUser?.id ?? '',
             ),
           ),
         ],
