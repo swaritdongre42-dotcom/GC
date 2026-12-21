@@ -182,6 +182,19 @@ class GCBackend {
   /// the final server-side revoke can then fail.
   static Future<void> signOut() => _guard(() => _client.auth.signOut());
 
+  /// Deletes the authenticated account through a server-side Edge Function.
+  /// The service-role key is never shipped in the Flutter application.
+  static Future<void> deleteAccount() => _guard(() async {
+    final user = currentUser;
+    if (user == null) {
+      throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before deleting your account.');
+    }
+    await _client.functions.invoke('gc-delete-account');
+    // The function deletes the auth user. Clear this device's session too;
+    // AuthGate then returns to the signed-out flow.
+    await _client.auth.signOut();
+  });
+
   // ------------------------------------------------------------ profiles ----
 
   /// Returns `null` only when the request succeeded and the user has no
