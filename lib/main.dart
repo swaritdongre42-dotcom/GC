@@ -11,6 +11,7 @@ import 'gc_social_pages.dart';
 import 'gc_social_backend.dart';
 import 'gc_settings_page.dart';
 import 'gc_content_pages.dart';
+import 'gc_notifications_page.dart';
 import 'gc_image_editor.dart';
 
 Future<void> main() async {
@@ -1405,6 +1406,12 @@ class HomeFeedPage extends StatefulWidget {
 
 class _HomeFeedPageState extends State<HomeFeedPage> {
   final Map<int, List<Map<String, String>>> postComments = {};
+
+  Future<void> openNotifications() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const GCNotificationsPage()),
+    );
+  }
   Future<void> openComments(int id, String postName) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -1448,7 +1455,9 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 icon: const Icon(Icons.search_rounded, color: GCApp.lilac)),
               IconButton(tooltip: 'Friends', onPressed: widget.onOpenFriends,
                 icon: const Icon(Icons.people_outline, color: Colors.white)),
-              const SizedBox(width: 8),
+              IconButton(tooltip: 'Notifications', onPressed: openNotifications,
+                icon: const Icon(Icons.notifications_none_rounded, color: GCApp.lilac)),
+              const SizedBox(width: 4),
             ],
           ),
           SliverToBoxAdapter(child: _greetingBanner()),
