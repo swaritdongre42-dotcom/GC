@@ -27,6 +27,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
   double _cropX = 0.5;
   double _cropY = 0.5;
   double _sourceRatio = 1;
+  double _freeWidth = 0.86;
+  double _freeHeight = 0.86;
 
   @override
   void initState() {
@@ -54,9 +56,12 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
       final sourceRatio = decoded.width / decoded.height;
       var cropWidth = decoded.width;
       var cropHeight = decoded.height;
-      if (_ratio > 0 && sourceRatio > _ratio) {
+      if (_ratio == 0) {
+        cropWidth = (decoded.width * _freeWidth).round().clamp(1, decoded.width).toInt();
+        cropHeight = (decoded.height * _freeHeight).round().clamp(1, decoded.height).toInt();
+      } else if (sourceRatio > _ratio) {
         cropWidth = (decoded.height * _ratio).round().clamp(1, decoded.width).toInt();
-      } else if (_ratio > 0 && sourceRatio < _ratio) {
+      } else if (sourceRatio < _ratio) {
         cropHeight = (decoded.width / _ratio).round().clamp(1, decoded.height).toInt();
       }
       final x = ((decoded.width - cropWidth) * _cropX).round().clamp(0, decoded.width - cropWidth).toInt();
@@ -99,7 +104,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                   padding: const EdgeInsets.all(18),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final ratio = _ratio > 0 ? _ratio : (_quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio);
+                      final sourceRatio = _quarterTurns.isOdd ? 1 / _sourceRatio : _sourceRatio;
+                      final ratio = _ratio > 0 ? _ratio : sourceRatio * _freeWidth / _freeHeight;
                       return AspectRatio(
                         aspectRatio: ratio,
                         child: GestureDetector(
@@ -159,6 +165,29 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                       _ratioButton('16:9', 16 / 9),
                     ],
                   ),
+                  if (_ratio == 0) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      const SizedBox(width: 42, child: Text('Width', style: TextStyle(color: Colors.white60, fontSize: 11))),
+                      Expanded(child: Slider(
+                        value: _freeWidth,
+                        min: 0.2,
+                        max: 1,
+                        onChanged: (value) => setState(() => _freeWidth = value),
+                        activeColor: const Color(0xFFD8B4FE),
+                      )),
+                    ]),
+                    Row(children: [
+                      const SizedBox(width: 42, child: Text('Height', style: TextStyle(color: Colors.white60, fontSize: 11))),
+                      Expanded(child: Slider(
+                        value: _freeHeight,
+                        min: 0.2,
+                        max: 1,
+                        onChanged: (value) => setState(() => _freeHeight = value),
+                        activeColor: const Color(0xFFD8B4FE),
+                      )),
+                    ]),
+                  ],
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
