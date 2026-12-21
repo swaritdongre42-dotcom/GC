@@ -1033,8 +1033,9 @@ class _GCConversationPageState extends State<GCConversationPage> {
     });
     try {
       final sourceBytes = await file.readAsBytes();
+      final navigator = Navigator.of(context);
       final bytes = !video && type != GCMessageType.gif
-          ? await Navigator.of(context).push<Uint8List>(
+          ? await navigator.push<Uint8List>(
               MaterialPageRoute(builder: (_) => GCImageEditorPage(
                 bytes: sourceBytes, aspectRatio: 4 / 5, title: 'Edit chat photo',
               )),
@@ -1562,9 +1563,7 @@ class _GCFriendsListPageState extends State<GCFriendsListPage> {
                   title: Text(person.fullName, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(person.handle, style: const TextStyle(color: Color(0xFFD8B4FE))),
                   trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => PublicProfilePage(username: person.username)),
-                  ),
+                  onTap: () => widget.onOpenProfile(person),
                 );
               },
             ),
