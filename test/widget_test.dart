@@ -240,6 +240,14 @@ void main() {
     testWidgets('Home search opens the real user search page', (tester) async {
       await pumpHome(tester);
 
+      expect(find.byTooltip('Notifications'), findsOneWidget);
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.text('Sign in to view your notifications.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byTooltip('Search users'));
       await tester.pumpAndSettle();
 
