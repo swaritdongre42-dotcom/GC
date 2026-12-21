@@ -1152,6 +1152,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     final mine = message.senderId == currentId;
                     final selected = selectedMessageId == message.id;
                     return GestureDetector(
+                      key: ValueKey(message.id),
                       onTap: () => setState(() {
                         selectedMessageId = selected ? null : message.id;
                       }),
@@ -1320,15 +1321,44 @@ class _GCConversationPageState extends State<GCConversationPage> {
 }
 
 
-class _GCMediaMessage extends StatelessWidget {
+class _GCMediaMessage extends StatefulWidget {
   final GCMessage message;
   const _GCMediaMessage({required this.message});
 
   @override
+  State<_GCMediaMessage> createState() => _GCMediaMessageState();
+}
+
+class _GCMediaMessageState extends State<_GCMediaMessage> {
+  late Future<String> mediaUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    mediaUrl = GCSocialBackend.createMediaUrl(widget.message.mediaPath!);
+  }
+
+  @override
+  void didUpdateWidget(covariant _GCMediaMessage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.mediaPath != widget.message.mediaPath) {
+      mediaUrl = GCSocialBackend.createMediaUrl(widget.message.mediaPath!);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final message = widget.message;
     return FutureBuilder<String>(
-      future: GCSocialBackend.createMediaUrl(message.mediaPath!),
+      future: mediaUrl,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const SizedBox(
+            width: 180,
+            height: 90,
+            child: Center(child: Text('Media unavailable')),
+          );
+        }
         if (!snapshot.hasData) {
           return const SizedBox(
             width: 180,
@@ -1337,7 +1367,7 @@ class _GCMediaMessage extends StatelessWidget {
           );
         }
         if (message.type == GCMessageType.video) {
-          return _GCVideoPlayer(url: snapshot.data!);
+          return _GCVideoPlayer(key: ValueKey(message.id), url: snapshot.data!);
         }
         return ClipRRect(
           borderRadius: BorderRadius.circular(12),
