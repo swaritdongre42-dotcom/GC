@@ -100,9 +100,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                         color: const Color(0xFF171625),
                         child: RotatedBox(
                           quarterTurns: _quarterTurns,
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.identity()..scale(_flipHorizontal ? -1.0 : 1.0, 1.0),
+                          child: Transform.scale(
+                            scaleX: _flipHorizontal ? -1 : 1,
                             child: Image.memory(widget.bytes, fit: BoxFit.cover),
                           ),
                         ),
