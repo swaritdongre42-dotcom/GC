@@ -125,7 +125,7 @@ class GCContentBackend {
     var query = _client.from('gc_content_posts').select(
       '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
     );
-    if (contentType != null) query = query.eq('content_type', contentType);
+    if (contentType != null && contentType != 'all') query = query.eq('content_type', contentType);
     if (profileId != null) query = query.eq('user_id', profileId);
     if (postIds != null) {
       if (postIds.isEmpty) return const [];
@@ -236,9 +236,30 @@ class GCContentBackend {
         'media_mime_type': mimeType,
       }).select('*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)').single();
       return GCContentItem.fromMap(Map<String, dynamic>.from(row));
-    } catch (_) {
+    } catch (error) {
+      // A mobile connection can drop after Supabase commits the insert but
+      // before the response reaches the device. Reconcile before reporting
+      // failure or deleting the uploaded media.
+      try {
+        var verify = _client.from('gc_content_posts').select(
+          '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
+        ).eq('user_id', _userId).eq('content_type', contentType).eq('caption', text);
+        if (path == null) {
+          verify = verify.isFilter('media_path', null);
+        } else {
+          verify = verify.eq('media_path', path);
+        }
+        final matches = await verify.order('created_at', ascending: false).limit(1);
+        if (matches.isNotEmpty) {
+          return GCContentItem.fromMap(Map<String, dynamic>.from(matches.first));
+        }
+      } catch (_) {
+        // Keep the original failure if the verification request also fails.
+      }
       if (path != null) {
-        await _client.storage.from(contentType == 'reel' ? 'gc-reel-media' : 'gc-post-media').remove([path]);
+        try {
+          await _client.storage.from(contentType == 'reel' ? 'gc-reel-media' : 'gc-post-media').remove([path]);
+        } catch (_) {}
       }
       rethrow;
     }
