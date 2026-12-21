@@ -9,12 +9,14 @@ class GCSettingsPage extends StatefulWidget {
   final GCProfile profile;
   final ValueChanged<GCProfile> onProfileChanged;
   final Future<void> Function() onSignOut;
+  final VoidCallback? onAccountInfo;
 
   const GCSettingsPage({
     super.key,
     required this.profile,
     required this.onProfileChanged,
     required this.onSignOut,
+    this.onAccountInfo,
   });
 
   @override
@@ -230,6 +232,23 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
             ),
           ),
           const SizedBox(height: 28),
+          const Text('ACCOUNT INFORMATION', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.manage_accounts_outlined, color: Color(0xFFD8B4FE)),
+              title: const Text('Account info', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('View your GC account details.'),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              onTap: widget.onAccountInfo ?? () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => GCSettingsAccountInfoPage(profile: widget.profile)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 28),
           const Text('ACCOUNT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Material(
@@ -269,6 +288,34 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
   }
 }
 
+
+class GCSettingsAccountInfoPage extends StatelessWidget {
+  final GCProfile profile;
+  const GCSettingsAccountInfoPage({super.key, required this.profile});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF090912),
+    appBar: AppBar(backgroundColor: const Color(0xFF090912), title: const Text('Account info')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      _accountRow('GC ID', profile.handle),
+      _accountRow('Display name', profile.fullName),
+      _accountRow('Account visibility', profile.isPrivate ? 'Private' : 'Public'),
+      _accountRow('Joined GC', '${profile.createdAt.day}/${profile.createdAt.month}/${profile.createdAt.year}'),
+    ]),
+  );
+
+  Widget _accountRow(String label, String value) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(14)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+      const SizedBox(height: 6),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+    ]),
+  );
+}
 
 class GCSavedPostsPage extends StatelessWidget {
   const GCSavedPostsPage({super.key});
