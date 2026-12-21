@@ -23,6 +23,7 @@ class GCContentPage extends StatefulWidget {
 
 class _GCContentPageState extends State<GCContentPage> with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+  int _refreshKey = 0;
 
   @override
   void initState() {
@@ -53,7 +54,10 @@ class _GCContentPageState extends State<GCContentPage> with SingleTickerProvider
     final published = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
     );
-    if (published == true && mounted) _tabs.index = type == 'reel' ? 1 : 0;
+    if (published == true && mounted) {
+      setState(() => _refreshKey++);
+      _tabs.index = type == 'reel' ? 1 : 0;
+    }
   }
 
   @override
@@ -68,8 +72,8 @@ class _GCContentPageState extends State<GCContentPage> with SingleTickerProvider
       ),
       TabBar(controller: _tabs, indicatorColor: _contentAccent, tabs: const [Tab(text: 'Posts'), Tab(text: 'Reels')]),
       Expanded(child: TabBarView(controller: _tabs, children: [
-        GCContentFeed(contentType: 'post', currentUserId: widget.currentUserId),
-        GCReelsFeed(currentUserId: widget.currentUserId),
+        GCContentFeed(key: ValueKey('posts-$_refreshKey'), contentType: 'post', currentUserId: widget.currentUserId),
+        GCReelsFeed(key: ValueKey('reels-$_refreshKey'), currentUserId: widget.currentUserId),
       ])),
     ]));
   }
@@ -318,8 +322,8 @@ class _GCContentCardState extends State<GCContentCard> {
   }
 
   Future<void> _comments() async {
-    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => GCCommentsPage(item: _item)));
-    if (changed == true && mounted) {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => GCCommentsPage(item: _item)));
+    if (mounted) {
       final rows = await GCContentBackend.fetchComments(_item.id);
       if (mounted) _update(comments: rows.length);
     }
