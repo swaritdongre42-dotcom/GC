@@ -24,6 +24,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
   int _quarterTurns = 0;
   bool _flipHorizontal = false;
   double _ratio = 0;
+  double _cropX = 0.5;
+  double _cropY = 0.5;
 
   @override
   void initState() {
@@ -49,13 +51,13 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
       final sourceRatio = decoded.width / decoded.height;
       var cropWidth = decoded.width;
       var cropHeight = decoded.height;
-      if (sourceRatio > _ratio) {
+      if (_ratio > 0 && sourceRatio > _ratio) {
         cropWidth = (decoded.height * _ratio).round().clamp(1, decoded.width);
-      } else {
+      } else if (_ratio > 0 && sourceRatio < _ratio) {
         cropHeight = (decoded.width / _ratio).round().clamp(1, decoded.height).toInt();
       }
-      final x = ((decoded.width - cropWidth) / 2).round();
-      final y = ((decoded.height - cropHeight) / 2).round();
+      final x = ((decoded.width - cropWidth) * _cropX).round().clamp(0, decoded.width - cropWidth);
+      final y = ((decoded.height - cropHeight) * _cropY).round().clamp(0, decoded.height - cropHeight);
       final cropped = img.copyCrop(
         decoded,
         x: x,
@@ -92,21 +94,45 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
-                  child: AspectRatio(
-                    aspectRatio: _ratio,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: ColoredBox(
-                        color: const Color(0xFF171625),
-                        child: RotatedBox(
-                          quarterTurns: _quarterTurns,
-                          child: Transform.scale(
-                            scaleX: _flipHorizontal ? -1 : 1,
-                            child: Image.memory(widget.bytes, fit: BoxFit.cover),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final ratio = _ratio > 0 ? _ratio : constraints.maxWidth / constraints.maxHeight;
+                      return AspectRatio(
+                        aspectRatio: ratio,
+                        child: GestureDetector(
+                          onPanUpdate: (details) {
+                            final sourceRatio = _quarterTurns.isOdd
+                                ? 1 / (widget.bytes.length > 0 ? ratio : ratio)
+                                : ratio;
+                            final horizontal = sourceRatio > ratio;
+                            setState(() {
+                              if (horizontal) {
+                                _cropX = (_cropX + details.delta.dx / constraints.maxWidth).clamp(0.0, 1.0);
+                              } else {
+                                _cropY = (_cropY + details.delta.dy / constraints.maxHeight).clamp(0.0, 1.0);
+                              }
+                            });
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: ColoredBox(
+                              color: const Color(0xFF171625),
+                              child: RotatedBox(
+                                quarterTurns: _quarterTurns,
+                                child: Transform.scale(
+                                  scaleX: _flipHorizontal ? -1 : 1,
+                                  child: Image.memory(
+                                    widget.bytes,
+                                    fit: BoxFit.cover,
+                                    alignment: Alignment(_cropX * 2 - 1, _cropY * 2 - 1),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -123,7 +149,8 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
                   Wrap(
                     spacing: 8,
                     children: [
-                      _ratioButton('Original', 0),
+                      _ratioButton('Free', 0),
+                      _ratioButton('Original', widget.aspectRatio),
                       _ratioButton('Square', 1),
                       _ratioButton('4:5', 4 / 5),
                       _ratioButton('16:9', 16 / 9),
@@ -165,11 +192,7 @@ class _GCImageEditorPageState extends State<GCImageEditorPage> {
       label: Text(label),
       selected: selected,
       onSelected: (_) => setState(() {
-        if (value == 0) {
-          _ratio = widget.aspectRatio;
-        } else {
-          _ratio = value;
-        }
+        _ratio = value;
       }),
       selectedColor: const Color(0xFF6333C9),
       labelStyle: TextStyle(color: selected ? Colors.white : Colors.white70),
