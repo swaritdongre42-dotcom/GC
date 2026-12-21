@@ -338,6 +338,34 @@ class GCSocialBackend {
     await _client.removeChannel(channel);
   }
 
+  /// Ephemeral typing events are broadcast over Realtime and are never stored.
+  static RealtimeChannel watchTyping(
+    String conversationId,
+    void Function(bool typing) onTyping,
+  ) {
+    final channel = _client.channel('gc-typing-$conversationId');
+    channel.onBroadcast(
+      event: 'typing',
+      callback: (payload) {
+        final typing = payload['typing'];
+        if (typing is bool) onTyping(typing);
+      },
+    );
+    channel.subscribe();
+    return channel;
+  }
+
+  static Future<void> sendTyping(RealtimeChannel channel, bool typing) async {
+    await channel.sendBroadcastMessage(
+      event: 'typing',
+      payload: {'typing': typing},
+    );
+  }
+
+  static Future<void> stopWatchingTyping(RealtimeChannel channel) async {
+    await _client.removeChannel(channel);
+  }
+
   static Future<GCMessage> sendTextMessage({
     required String conversationId,
     required String text,
