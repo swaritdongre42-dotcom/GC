@@ -429,7 +429,6 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
   List<GCContentComment> _comments = const [];
   bool _loading = true;
   bool _sending = false;
-  bool _changed = false;
   String? _error;
 
   @override
@@ -452,7 +451,6 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
     try {
       await GCContentBackend.addComment(widget.item.id, _controller.text);
       _controller.clear();
-      _changed = true;
       await _load();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
