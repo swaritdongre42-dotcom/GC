@@ -344,9 +344,15 @@ class _GCContentCardState extends State<GCContentCard> {
         ],
       ),
     );
-    if (yes != true || !context.mounted) return;
-    try { await GCContentBackend.deleteContent(_item); widget.onDeleted(); }
-    catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete: $error'))); }
+    if (yes != true || !mounted) return;
+    try {
+      await GCContentBackend.deleteContent(_item);
+      if (mounted) widget.onDeleted();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete: $error')));
+      }
+    }
   }
 
   @override
@@ -562,13 +568,15 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load reels.\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))));
-    if (_reels.isEmpty) return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.video_collection_outlined, size: 52, color: _contentAccent),
-      SizedBox(height: 14),
-      Text('No reels yet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-      SizedBox(height: 6),
-      Text('Short videos shared on GC will appear here.', style: TextStyle(color: Colors.white54)),
-    ]));
+    if (_reels.isEmpty) {
+      return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.video_collection_outlined, size: 52, color: _contentAccent),
+        SizedBox(height: 14),
+        Text('No reels yet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+        SizedBox(height: 6),
+        Text('Short videos shared on GC will appear here.', style: TextStyle(color: Colors.white54)),
+      ]));
+    }
     return PageView.builder(scrollDirection: Axis.vertical, itemCount: _reels.length, itemBuilder: (context, index) => _GCReelPlayer(item: _reels[index]));
   }
 }
