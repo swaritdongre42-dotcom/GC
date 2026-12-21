@@ -79,3 +79,12 @@ drop trigger if exists gc_content_comment_notification on public.gc_content_comm
 create trigger gc_content_comment_notification
   after insert on public.gc_content_comments
   for each row execute function public.gc_notify_content_comment();
+
+ 
+-- Enable live updates for the home-screen unread notification indicator.
+do $$
+begin
+  execute 'alter publication supabase_realtime add table public.gc_content_notifications';
+exception when duplicate_object then null; when undefined_object then null;
+end;
+$$;
