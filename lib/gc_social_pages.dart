@@ -1528,15 +1528,30 @@ class _GCFriendsListPageState extends State<GCFriendsListPage> {
         future: friends,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFFD8B4FE)));
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: 7,
+              itemBuilder: (_, _) => Container(
+                height: 62,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(13)),
+              ),
+            );
           }
           if (snapshot.hasError) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('Could not load friends. Please try again.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white60)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Could not load this friends list.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white60)),
+                  const SizedBox(height: 8),
+                  Text('${snapshot.error}', textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(onPressed: reload, child: const Text('Try again')),
+                ]),
               ),
             );
           }
