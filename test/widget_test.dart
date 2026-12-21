@@ -280,8 +280,6 @@ void main() {
       expect(find.text('About GC'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Profile options'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Account details'));
       await tester.pumpAndSettle();
 
