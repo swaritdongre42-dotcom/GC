@@ -209,6 +209,19 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
               ),
             ),
           const SizedBox(height: 28),
+          const Text('ABOUT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+            child: ListTile(
+              leading: const Icon(Icons.info_outline_rounded, color: Color(0xFFD8B4FE)),
+              title: const Text('About GC', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('App information, version and support.'),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GCAboutPage())),
+            ),
+          ),
+          const SizedBox(height: 28),
           const Text('ACCOUNT', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Container(
@@ -268,4 +281,27 @@ class GCSavedPostsPage extends StatelessWidget {
             ),
     );
   }
+}
+
+
+class GCAboutPage extends StatelessWidget {
+  const GCAboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF090912),
+    appBar: AppBar(backgroundColor: const Color(0xFF090912), title: const Text('About GC')),
+    body: ListView(padding: const EdgeInsets.all(22), children: const [
+      Center(child: Text('GC', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 48, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic))),
+      SizedBox(height: 18),
+      Text('Your space, your conversations', textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      SizedBox(height: 10),
+      Text('GC brings conversations and shared content together in one place.',
+        textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, height: 1.5)),
+      SizedBox(height: 26),
+      ListTile(leading: Icon(Icons.info_outline, color: Color(0xFFD8B4FE)), title: Text('Version'), subtitle: Text('1.0.0 · Early access')),
+      ListTile(leading: Icon(Icons.support_agent_outlined, color: Color(0xFFD8B4FE)), title: Text('Support'), subtitle: Text('Use the Asternel support page to report issues.')),
+    ]),
+  );
 }
