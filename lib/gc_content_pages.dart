@@ -596,7 +596,7 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
       appBar: AppBar(backgroundColor: _contentBg, title: const Text('Comments')),
       body: Column(children: [
         Expanded(child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? ListView.builder(padding: const EdgeInsets.all(14), itemCount: 6, itemBuilder: (_, _) => Container(height: 58, margin: const EdgeInsets.only(bottom: 8), decoration: BoxDecoration(color: _contentSurface, borderRadius: BorderRadius.circular(14))))
             : _comments.isEmpty
                 ? const Center(child: Text('No comments yet. Start the conversation.', style: TextStyle(color: Colors.white54)))
                 : ListView.builder(itemCount: _comments.length, itemBuilder: (context, index) {
@@ -790,7 +790,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return ListView(padding: const EdgeInsets.all(14), children: const [_GCContentCardSkeleton(), SizedBox(height: 14), _GCContentCardSkeleton()]);
     if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load reels.\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))));
     if (_reels.isEmpty) {
       return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
