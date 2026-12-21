@@ -294,16 +294,22 @@ class GCSettingsAccountInfoPage extends StatelessWidget {
   const GCSettingsAccountInfoPage({super.key, required this.profile});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF090912),
-    appBar: AppBar(backgroundColor: const Color(0xFF090912), title: const Text('Account info')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      _accountRow('GC ID', profile.handle),
-      _accountRow('Display name', profile.fullName),
-      _accountRow('Account visibility', profile.isPrivate ? 'Private' : 'Public'),
-      _accountRow('Joined GC', '${profile.createdAt.day}/${profile.createdAt.month}/${profile.createdAt.year}'),
-    ]),
-  );
+  Widget build(BuildContext context) {
+    final createdAt = profile.createdAt;
+    final joined = createdAt == null
+        ? 'Unavailable'
+        : '${createdAt.day}/${createdAt.month}/${createdAt.year}';
+    return Scaffold(
+      backgroundColor: const Color(0xFF090912),
+      appBar: AppBar(backgroundColor: const Color(0xFF090912), title: const Text('Account info')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        _accountRow('GC ID', profile.handle),
+        _accountRow('Display name', profile.fullName),
+        _accountRow('Account visibility', profile.isPrivate ? 'Private' : 'Public'),
+        _accountRow('Joined GC', joined),
+      ]),
+    );
+  }
 
   Widget _accountRow(String label, String value) => Container(
     margin: const EdgeInsets.only(bottom: 10),
