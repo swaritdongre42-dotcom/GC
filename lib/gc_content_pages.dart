@@ -821,7 +821,6 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       if (!mounted) return;
       setState(() => _completed = false);
     }
-    _manuallyStarted = true;
     await player.play();
     if (mounted) setState(() {});
   }
