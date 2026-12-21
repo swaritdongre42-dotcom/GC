@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
-import 'gc_image_editor.dart';
 
 import 'gc_content_backend.dart';
 import 'gc_profile.dart';
@@ -127,14 +126,13 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       }
       final sourceData = await file.readAsBytes();
       if (!mounted) return;
-      final data = _isReel ? sourceData : await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute(builder: (_) => GCImageEditorPage(bytes: sourceData, aspectRatio: 4 / 5, title: 'Edit post photo')),
-      );
-      if (data == null || !mounted) return;
+      if (!mounted) return;
+      // Keep the uploaded file unchanged so portrait, landscape, square,
+      // panoramic and other aspect ratios are all preserved.
       setState(() {
-        _bytes = data;
-        _extension = _isReel ? ext : 'jpg';
-        _mimeType = _isReel ? mime : 'image/jpeg';
+        _bytes = sourceData;
+        _extension = ext;
+        _mimeType = mime;
         _fileName = file.name;
         _error = null;
       });
@@ -463,10 +461,28 @@ class _GCPostMediaState extends State<_GCPostMedia> {
     if (_loading) return const SizedBox(height: 230, child: Center(child: CircularProgressIndicator()));
     final url = _url;
     if (url == null) return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
-    return Image.network(url, width: double.infinity, height: 270, fit: BoxFit.cover, errorBuilder: (_, _, _) {
-      if (_attempts == 0) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _retry(); });
-      return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
-    });
+    return Image.network(
+      url,
+      width: double.infinity,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) {
+        if (_attempts == 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _retry();
+          });
+        }
+        return SizedBox(
+          height: 230,
+          child: Center(
+            child: TextButton.icon(
+              onPressed: _retry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reload image'),
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -663,7 +679,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     final controller = _controller;
     return Stack(fit: StackFit.expand, children: [
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
-          ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
+          ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
           : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
       Positioned.fill(child: GestureDetector(onTap: () {
         final player = _controller;
