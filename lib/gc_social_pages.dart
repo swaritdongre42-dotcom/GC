@@ -1388,7 +1388,7 @@ class _GCMediaMessageState extends State<_GCMediaMessage> {
 
 class _GCVideoPlayer extends StatefulWidget {
   final String url;
-  const _GCVideoPlayer({required this.url});
+  const _GCVideoPlayer({super.key, required this.url});
 
   @override
   State<_GCVideoPlayer> createState() => _GCVideoPlayerState();
