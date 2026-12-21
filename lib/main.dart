@@ -3285,19 +3285,9 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ),
           const SizedBox(height: 22),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: GCApp.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: .06)),
-            ),
-            child: const Text(
-              'Your profile is ready. Posts and saved posts will appear here when those features are implemented.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
-            ),
+          GCProfileContent(
+            profileId: profile.id,
+            currentUserId: GCBackend.currentUser?.id ?? profile.id,
           ),
           const SizedBox(height: 12),
           const SizedBox(height: 12),
