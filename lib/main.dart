@@ -3079,6 +3079,7 @@ class _ProfilePageState extends State<ProfilePage> {
           profile: widget.profile,
           onProfileChanged: widget.onProfileChanged,
           onSignOut: () => _gcSignOut(context),
+          onAccountInfo: showAccountInfo,
         ),
       ),
     );
