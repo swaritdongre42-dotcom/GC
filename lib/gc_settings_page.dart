@@ -143,8 +143,10 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
         children: [
           const Text('PRIVACY', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
             child: SwitchListTile(
               value: isPrivate,
               onChanged: savingVisibility ? null : _setVisibility,
