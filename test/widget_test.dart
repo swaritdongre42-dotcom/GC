@@ -277,11 +277,9 @@ void main() {
       expect(find.text('@testuser'), findsNWidgets(2));
       expect(find.text('Testing GC.'), findsOneWidget);
 
-      // Profile options expand inline and expose account actions.
-      await tester.tap(find.byTooltip('Profile options'));
-      await tester.pumpAndSettle();
-      expect(find.text('Log out'), findsNothing);
-      expect(find.text('Settings and privacy'), findsNothing);
+      // The own-profile overflow menu has been removed. Settings remains
+      // directly accessible from the profile navigation bar.
+      expect(find.byTooltip('Profile options'), findsNothing);
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
 
