@@ -581,6 +581,7 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
   bool _loading = true;
   bool _sending = false;
   String? _error;
+  int _activeIndex = 0;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
@@ -825,7 +826,15 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
         Text('Short videos shared on GC will appear here.', style: TextStyle(color: Colors.white54)),
       ]));
     }
-    return PageView.builder(scrollDirection: Axis.vertical, itemCount: _reels.length, itemBuilder: (context, index) => _GCReelPlayer(item: _reels[index]));
+    return PageView.builder(
+      scrollDirection: Axis.vertical,
+      itemCount: _reels.length,
+      onPageChanged: (index) => setState(() => _activeIndex = index),
+      itemBuilder: (context, index) => _GCReelPlayer(
+        item: _reels[index],
+        isActive: index == _activeIndex,
+      ),
+    );
   }
 }
 
