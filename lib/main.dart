@@ -3082,7 +3082,6 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  bool profileMenuExpanded = false;
   int profileContentVersion = 0;
 
   Future<void> editProfile() async {
@@ -3130,19 +3129,6 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  void _onMenuSelected(String value) {
-    switch (value) {
-      case 'account':
-        showAccountInfo();
-        return;
-      case 'settings':
-        showSettings();
-        return;
-      case 'support':
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GCAboutPage()));
-        return;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -3188,43 +3174,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 onPressed: showSettings,
                 icon: const Icon(Icons.settings_outlined, color: GCApp.lilac),
               ),
-              IconButton(
-                tooltip: 'Profile options',
-                onPressed: () => setState(() => profileMenuExpanded = !profileMenuExpanded),
-                icon: Icon(profileMenuExpanded ? Icons.close_rounded : Icons.more_horiz_rounded, color: Colors.white),
-              ),
             ],
           ),
-          if (profileMenuExpanded)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: GCApp.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: .06)),
-              ),
-              child: Column(children: [
-                Material(
-                  color: GCApp.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  child: ListTile(
-                    leading: const Icon(Icons.manage_accounts_outlined, color: GCApp.lilac),
-                    title: const Text('Account details'),
-                    onTap: () => _onMenuSelected('account'),
-                  ),
-                ),
-                Material(
-                  color: GCApp.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  child: ListTile(
-                    leading: const Icon(Icons.help_outline_rounded, color: GCApp.lilac),
-                    title: const Text('Help and support'),
-                    onTap: () => _onMenuSelected('support'),
-                  ),
-                ),
-              ]),
-            ),
           const SizedBox(height: 18),
 
           // Cinematic profile header using only existing GC profile data.
