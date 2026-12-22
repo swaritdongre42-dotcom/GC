@@ -237,6 +237,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   void _onProfileCreated(GCProfile profile) {
+    unawaited(GCBackend.cacheProfileForOffline(profile));
     setState(() {
       _profile = profile;
       _stage = _GateStage.ready;
@@ -244,6 +245,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   void _onProfileChanged(GCProfile profile) {
+    unawaited(GCBackend.cacheProfileForOffline(profile));
     setState(() => _profile = profile);
   }
 
