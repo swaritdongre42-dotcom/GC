@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,23 +51,37 @@ class _GCContentPageState extends State<GCContentPage> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 12, 8),
+    child: Stack(fit: StackFit.expand, children: [
+      GCReelsFeed(
+        key: ValueKey('reels-$_refreshKey'),
+        currentUserId: widget.currentUserId,
+        isActive: widget.isActive,
+      ),
+      Positioned(
+        top: 4,
+        left: 18,
+        child: IgnorePointer(
+          child: Text('Reels', style: TextStyle(
+            fontSize: 25, fontWeight: FontWeight.w900,
+            color: Colors.white, shadows: [Shadow(color: Colors.black87, blurRadius: 12)],
+          )),
+        ),
+      ),
+      Positioned(
+        top: 0,
+        right: 8,
         child: Row(children: [
-          const Expanded(child: Text('Content', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900))),
           IconButton(tooltip: 'Settings', onPressed: () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => GCSettingsPage(
               profile: widget.profile,
               onProfileChanged: widget.onProfileChanged,
               onSignOut: widget.onSignOut,
             )));
-          }, icon: const Icon(Icons.settings_outlined, color: _contentAccent)),
+          }, icon: const Icon(Icons.settings_outlined, color: Colors.white)),
           IconButton(tooltip: 'Create post or reel', onPressed: _create,
-            icon: const Icon(Icons.add_circle_outline_rounded, color: _contentAccent, size: 29)),
+            icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white, size: 29)),
         ]),
       ),
-      Expanded(child: GCContentFeed(key: ValueKey('content-$_refreshKey'), contentType: 'all', currentUserId: widget.currentUserId, isActive: widget.isActive)),
     ]),
   );
 }
@@ -522,6 +537,7 @@ class _GCPostMedia extends StatefulWidget {
 
 class _GCPostMediaState extends State<_GCPostMedia> {
   String? _url;
+  File? _file;
   bool _loading = true;
   int _attempts = 0;
 
@@ -530,6 +546,11 @@ class _GCPostMediaState extends State<_GCPostMedia> {
 
   Future<void> _load() async {
     try {
+      final file = await GCContentBackend.cachedMediaFile(widget.path, reel: false);
+      if (file != null) {
+        if (mounted) setState(() { _file = file; _loading = false; });
+        return;
+      }
       final url = await GCContentBackend.createMediaUrl(widget.path, reel: false);
       if (mounted) setState(() { _url = url; _loading = false; });
     } catch (_) {
@@ -539,36 +560,34 @@ class _GCPostMediaState extends State<_GCPostMedia> {
 
   Future<void> _retry() async {
     if (_loading || _attempts >= 2) return;
-    setState(() { _loading = true; _attempts++; _url = null; });
+    setState(() { _loading = true; _attempts++; _url = null; _file = null; });
     await _load();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const SizedBox(height: 230, child: Center(child: CircularProgressIndicator()));
+    final file = _file;
     final url = _url;
-    if (url == null) return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
-    return Image.network(
-      url,
-      width: double.infinity,
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) {
-        if (_attempts == 0) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _retry();
-          });
-        }
-        return SizedBox(
-          height: 230,
-          child: Center(
-            child: TextButton.icon(
-              onPressed: _retry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reload image'),
-            ),
-          ),
-        );
-      },
+    if (file == null && url == null) {
+      return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
+    }
+    // Keep the source image's natural shape. The height cap prevents extreme
+    // panoramas or very tall photos from dominating the entire feed card.
+    final maxHeight = MediaQuery.sizeOf(context).height * .72;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: file != null
+          ? Image.file(file, width: double.infinity, fit: BoxFit.contain)
+          : Image.network(url!, width: double.infinity, fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => SizedBox(
+                height: 230,
+                child: Center(child: TextButton.icon(
+                  onPressed: _retry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reload image'),
+                )),
+              )),
     );
   }
 }
@@ -908,13 +927,22 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     if (_initializing || _controller != null) return;
     _initializing = true;
     try {
-      final url = await GCContentBackend.createMediaUrl(widget.item.mediaPath!, reel: true);
-      final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      final cached = await GCContentBackend.existingCachedMediaFile(widget.item.mediaPath!, reel: true);
+      final controller = cached != null
+          ? VideoPlayerController.file(cached)
+          : VideoPlayerController.networkUrl(Uri.parse(
+              await GCContentBackend.createMediaUrl(widget.item.mediaPath!, reel: true),
+            ));
       _controller = controller;
       await controller.initialize();
       await controller.setLooping(false);
       await controller.setVolume(0);
       controller.addListener(_watchPlayback);
+      if (cached == null) {
+        // Cache this reel in the background while it streams, so it can be
+        // replayed offline after the first successful online viewing.
+        unawaited(GCContentBackend.cachedMediaFile(widget.item.mediaPath!, reel: true));
+      }
       if (mounted) {
         setState(() {});
         if (widget.isActive) await controller.play();
@@ -981,7 +1009,10 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     }
     return Stack(fit: StackFit.expand, children: [
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
-          ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
+          ? Center(child: AspectRatio(
+              aspectRatio: controller.value.aspectRatio > 0 ? controller.value.aspectRatio : 9 / 16,
+              child: VideoPlayer(controller),
+            ))
           : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
       if (widget.isActive && controller != null && controller.value.isInitialized && !_completed)
         Positioned.fill(child: GestureDetector(onTap: () {
