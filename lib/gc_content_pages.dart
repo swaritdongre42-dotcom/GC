@@ -491,18 +491,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
         ),
         if (_item.mediaPath != null)
           _item.isReel
-              ? widget.playReel
-                  ? SizedBox(height: 420, child: _GCReelPlayer(item: _item, isActive: widget.playReel))
-                  : InkWell(
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => GCContentDetailPage(item: _item, currentUserId: widget.currentUserId),
-                      )),
-                      child: Container(
-                        height: 250,
-                        color: const Color(0xFF211B35),
-                        child: const Center(child: Icon(Icons.video_collection_outlined, size: 42, color: _contentAccent)),
-                      ),
-                    )
+              ? SizedBox(height: 420, child: _GCReelPlayer(item: _item, isActive: widget.playReel))
               : _GCPostMedia(path: _item.mediaPath!),
         if (_item.caption.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4), child: Text(_item.caption, style: const TextStyle(height: 1.45))),
         Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 4), child: Row(children: [
@@ -965,11 +954,17 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
+    if (controller == null && !widget.isActive) {
+      return const ColoredBox(
+        color: Color(0xFF211B35),
+        child: Center(child: Icon(Icons.video_collection_outlined, size: 42, color: _contentAccent)),
+      );
+    }
     return Stack(fit: StackFit.expand, children: [
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
           ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
           : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
-      if (controller != null && controller.value.isInitialized && !_completed)
+      if (widget.isActive && controller != null && controller.value.isInitialized && !_completed)
         Positioned.fill(child: GestureDetector(onTap: () {
           if (controller.value.isPlaying) {
             controller.pause();
@@ -978,7 +973,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
             unawaited(_playOrRewatch());
           }
         }, child: const ColoredBox(color: Colors.transparent))),
-      if (controller != null && controller.value.isInitialized && !controller.value.isPlaying)
+      if (widget.isActive && controller != null && controller.value.isInitialized && !controller.value.isPlaying)
         Positioned.fill(child: Center(child: FilledButton.icon(
           onPressed: _playOrRewatch,
           icon: Icon(_completed ? Icons.replay_rounded : Icons.play_arrow_rounded),
