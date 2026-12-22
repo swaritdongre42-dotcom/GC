@@ -7,8 +7,11 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_profile.dart';
@@ -200,15 +203,60 @@ class GCBackend {
   /// Returns `null` only when the request succeeded and the user has no
   /// profile yet. Failures throw, so a network problem is never mistaken for
   /// "no profile" (which would send the user to create a duplicate).
-  static Future<GCProfile?> fetchProfile(String userId) {
-    return _guard(() async {
-      final row = await _client
-          .from('profiles')
-          .select(_profileColumns)
-          .eq('id', userId)
-          .maybeSingle();
-      return row == null ? null : GCProfile.fromMap(row);
-    });
+  static Future<File> _profileCacheFile(String userId) async {
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory('${root.path}/gc_profile_cache');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    return File('${directory.path}/$userId.json');
+  }
+
+  static Future<void> _saveProfileLocally(GCProfile profile) async {
+    try {
+      final file = await _profileCacheFile(profile.id);
+      await file.writeAsString(jsonEncode({
+        'id': profile.id,
+        'username': profile.username,
+        'full_name': profile.fullName,
+        'bio': profile.bio,
+        'avatar_url': profile.avatarUrl,
+        'banner_url': profile.bannerUrl,
+        'banner_style': profile.bannerStyle,
+        'is_private': profile.isPrivate,
+        'created_at': profile.createdAt?.toIso8601String(),
+        'updated_at': profile.updatedAt?.toIso8601String(),
+      }), flush: true);
+    } catch (_) {
+      // Local caching is best-effort and must not block profile updates.
+    }
+  }
+
+  static Future<GCProfile?> _readProfileLocally(String userId) async {
+    try {
+      final file = await _profileCacheFile(userId);
+      if (!await file.exists()) return null;
+      return GCProfile.fromMap(Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<GCProfile?> fetchProfile(String userId) async {
+    try {
+      final profile = await _guard(() async {
+        final row = await _client
+            .from('profiles')
+            .select(_profileColumns)
+            .eq('id', userId)
+            .maybeSingle();
+        return row == null ? null : GCProfile.fromMap(row);
+      });
+      if (profile != null) await _saveProfileLocally(profile);
+      return profile;
+    } catch (_) {
+      final cached = await _readProfileLocally(userId);
+      if (cached != null) return cached;
+      rethrow;
+    }
   }
 
   static Future<GCProfile> createProfile({
