@@ -1416,6 +1416,12 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   @override
   void initState() {
     super.initState();
+
+    // HomeFeedPage is also exercised directly by widget tests and can be
+    // embedded before the app-level Supabase initialization. Do not touch
+    // Supabase until GCBackend has completed initialization.
+    if (!GCBackend.isReady) return;
+
     unawaited(_refreshUnreadNotifications());
     _notificationSubscription = GCContentNotificationsBackend.watchForCurrentUser().listen((rows) {
       if (!mounted) return;
@@ -1424,6 +1430,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   }
 
   Future<void> _refreshUnreadNotifications() async {
+    if (!GCBackend.isReady) return;
     try {
       final rows = await GCContentNotificationsBackend.fetchLatest();
       if (mounted) setState(() => _hasUnreadNotifications = rows.any((item) => !item.isRead));
