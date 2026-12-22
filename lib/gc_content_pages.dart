@@ -399,7 +399,12 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
   bool get wantKeepAlive => _item.isReel;
 
   @override
-  void initState() { super.initState(); _item = widget.item; }
+  void initState() {
+    // AutomaticKeepAliveClientMixin may read wantKeepAlive during super.initState.
+    // Initialise _item first so that getter never touches an uninitialised late field.
+    _item = widget.item;
+    super.initState();
+  }
 
   @override
   void didUpdateWidget(covariant GCContentCard oldWidget) {
