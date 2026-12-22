@@ -812,7 +812,8 @@ class GCContentDetailPage extends StatelessWidget {
 
 class GCReelsFeed extends StatefulWidget {
   final String currentUserId;
-  const GCReelsFeed({super.key, required this.currentUserId});
+  final bool isActive;
+  const GCReelsFeed({super.key, required this.currentUserId, this.isActive = true});
   @override
   State<GCReelsFeed> createState() => _GCReelsFeedState();
 }
@@ -856,7 +857,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
       onPageChanged: (index) => setState(() => _activeIndex = index),
       itemBuilder: (context, index) => _GCReelPlayer(
         item: _reels[index],
-        isActive: index == _activeIndex,
+        isActive: widget.isActive && index == _activeIndex,
       ),
     );
   }
