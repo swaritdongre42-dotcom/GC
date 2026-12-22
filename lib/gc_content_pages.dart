@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import 'gc_content_backend.dart';
 import 'gc_profile.dart';
@@ -19,12 +20,14 @@ class GCContentPage extends StatefulWidget {
   final GCProfile profile;
   final ValueChanged<GCProfile> onProfileChanged;
   final Future<void> Function() onSignOut;
+  final bool isActive;
   const GCContentPage({
     super.key,
     required this.currentUserId,
     required this.profile,
     required this.onProfileChanged,
     required this.onSignOut,
+    this.isActive = true,
   });
 
   @override
@@ -63,7 +66,7 @@ class _GCContentPageState extends State<GCContentPage> {
             icon: const Icon(Icons.add_circle_outline_rounded, color: _contentAccent, size: 29)),
         ]),
       ),
-      Expanded(child: GCContentFeed(key: ValueKey('content-$_refreshKey'), contentType: 'all', currentUserId: widget.currentUserId)),
+      Expanded(child: GCContentFeed(key: ValueKey('content-$_refreshKey'), contentType: 'all', currentUserId: widget.currentUserId, isActive: widget.isActive)),
     ]),
   );
 }
@@ -228,7 +231,8 @@ class GCContentFeed extends StatefulWidget {
   final String currentUserId;
   final String? profileId;
   final bool savedOnly;
-  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId, this.savedOnly = false});
+  final bool isActive;
+  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId, this.savedOnly = false, this.isActive = true});
   @override
   State<GCContentFeed> createState() => _GCContentFeedState();
 }
@@ -237,6 +241,29 @@ class _GCContentFeedState extends State<GCContentFeed> {
   List<GCContentItem> _items = const [];
   bool _loading = true;
   String? _error;
+  final Map<String, double> _reelVisibility = {};
+  String? _activeReelId;
+
+  void _updateReelVisibility(String id, double fraction) {
+    _reelVisibility[id] = fraction;
+    String? next;
+    var best = 0.10;
+    for (final item in _items) {
+      if (!item.isReel) continue;
+      final visible = _reelVisibility[item.id] ?? 0;
+      if (visible > best) { best = visible; next = item.id; }
+    }
+    if (!widget.isActive) next = null;
+    if (next != _activeReelId && mounted) setState(() => _activeReelId = next);
+  }
+
+  @override
+  void didUpdateWidget(covariant GCContentFeed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive && !widget.isActive) {
+      _activeReelId = null;
+    }
+  }
 
   @override
   void initState() {
@@ -302,13 +329,21 @@ class _GCContentFeedState extends State<GCContentFeed> {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
       itemCount: _items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 14),
-      itemBuilder: (context, index) => GCContentCard(
-        key: ValueKey(_items[index].id),
-        item: _items[index],
-        currentUserId: widget.currentUserId,
-        onChanged: (next) => setState(() => _items[index] = next),
-        onDeleted: () => setState(() => _items.removeAt(index)),
-      ),
+      itemBuilder: (context, index) {
+        final item = _items[index];
+        return VisibilityDetector(
+          key: Key('gc-content-visibility-${item.id}'),
+          onVisibilityChanged: (info) => _updateReelVisibility(item.id, info.visibleFraction),
+          child: GCContentCard(
+            key: ValueKey(item.id),
+            item: item,
+            currentUserId: widget.currentUserId,
+            playReel: widget.isActive && _activeReelId == item.id,
+            onChanged: (next) => setState(() => _items[index] = next),
+            onDeleted: () => setState(() => _items.removeAt(index)),
+          ),
+        );
+      },
     );
     return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
   }
@@ -461,11 +496,7 @@ class _GCContentCardState extends State<GCContentCard> {
                       child: Container(
                         height: 250,
                         color: const Color(0xFF211B35),
-                        child: const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.play_circle_fill_rounded, color: _contentAccent, size: 52),
-                          SizedBox(height: 8),
-                          Text('Open reel', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
-                        ])),
+                        child: const Center(child: Icon(Icons.video_collection_outlined, size: 42, color: _contentAccent)),
                       ),
                     )
               : _GCPostMedia(path: _item.mediaPath!),
@@ -818,6 +849,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   late bool _liked;
   late int _likes;
   bool _completed = false;
+  bool _muted = true;
 
   @override
   void initState() {
@@ -855,8 +887,12 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       _controller = controller;
       await controller.initialize();
       await controller.setLooping(false);
+      await controller.setVolume(0);
       controller.addListener(_watchPlayback);
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        await controller.play();
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     }
@@ -876,6 +912,14 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   Future<void> _pauseCompletedPlayback(VideoPlayerController controller) async {
     await controller.pause();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleSound() async {
+    final player = _controller;
+    if (player == null || !player.value.isInitialized) return;
+    final nextMuted = !_muted;
+    await player.setVolume(nextMuted ? 0 : 1);
+    if (mounted) setState(() => _muted = nextMuted);
   }
 
   Future<void> _playOrRewatch() async {
@@ -926,6 +970,8 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
         if (widget.item.caption.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(widget.item.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(shadows: [Shadow(color: Colors.black, blurRadius: 6)]))),
       ])),
       Positioned(right: 10, bottom: 28, child: Column(children: [
+        IconButton(tooltip: _muted ? 'Turn sound on' : 'Mute reel', onPressed: _toggleSound, icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white, size: 27)),
+        const SizedBox(height: 8),
         IconButton(onPressed: _toggleLike, icon: Icon(_liked ? Icons.favorite : Icons.favorite_border, color: _liked ? const Color(0xFFFF7298) : Colors.white, size: 30)),
         Text(_likes.toString(), style: const TextStyle(fontSize: 11, shadows: [Shadow(color: Colors.black, blurRadius: 5)])),
         const SizedBox(height: 12),
