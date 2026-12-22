@@ -487,7 +487,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
           leading: CircleAvatar(backgroundColor: const Color(0xFF29223B), backgroundImage: _item.avatarUrl == null ? null : NetworkImage(_item.avatarUrl!), child: _item.avatarUrl == null ? const Icon(Icons.person_outline, color: _contentAccent) : null),
           title: Text(_item.fullName, style: const TextStyle(fontWeight: FontWeight.w800)),
           subtitle: Text('@${_item.username}', style: const TextStyle(color: _contentAccent, fontSize: 12)),
-          trailing: _item.userId == widget.currentUserId ? PopupMenuButton<String>(onSelected: (value) { if (value == 'delete') _delete(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete post'))]) : null,
+          onLongPress: _item.userId == widget.currentUserId ? _delete : null,
         ),
         if (_item.mediaPath != null)
           _item.isReel
@@ -844,6 +844,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   late int _likes;
   bool _completed = false;
   bool _muted = true;
+  bool _initializing = false;
 
   @override
   void initState() {
@@ -890,6 +891,8 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
   }
 
   Future<void> _init() async {
+    if (_initializing || _controller != null) return;
+    _initializing = true;
     try {
       final url = await GCContentBackend.createMediaUrl(widget.item.mediaPath!, reel: true);
       final controller = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -904,6 +907,8 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
+    } finally {
+      _initializing = false;
     }
   }
 
