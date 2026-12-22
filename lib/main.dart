@@ -3341,7 +3341,7 @@ class _GCAccountDetailsPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                row('GC ID · Username', profile.handle),
+                row('GC ID', profile.handle),
                 const Divider(color: Colors.white12, height: 1),
                 row('Name', profile.fullName),
                 const Divider(color: Colors.white12, height: 1),
