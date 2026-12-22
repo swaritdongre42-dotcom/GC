@@ -230,6 +230,8 @@ class GCBackend {
     }
   }
 
+  static Future<void> cacheProfileForOffline(GCProfile profile) => _saveProfileLocally(profile);
+
   static Future<GCProfile?> _readProfileLocally(String userId) async {
     try {
       final file = await _profileCacheFile(userId);
