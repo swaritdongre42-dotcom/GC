@@ -184,7 +184,8 @@ class GCContentBackend {
       final root = await getApplicationSupportDirectory();
       final directory = Directory('${root.path}/gc_media_cache');
       final key = base64Url.encode(utf8.encode('${reel ? 'reel' : 'post'}:$path')).replaceAll('=', '');
-      final file = File('${directory.path}/$key.media');
+      final extension = path.contains('.') ? path.split('.').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '') : (reel ? 'mp4' : 'jpg');
+      final file = File('${directory.path}/$key.$extension');
       return await file.exists() && await file.length() > 0 ? file : null;
     } catch (_) {
       return null;
