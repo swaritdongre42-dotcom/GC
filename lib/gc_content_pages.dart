@@ -581,7 +581,6 @@ class _GCCommentsPageState extends State<GCCommentsPage> {
   bool _loading = true;
   bool _sending = false;
   String? _error;
-  int _activeIndex = 0;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
@@ -798,6 +797,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   List<GCContentItem> _reels = const [];
   bool _loading = true;
   String? _error;
+  int _activeIndex = 0;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
