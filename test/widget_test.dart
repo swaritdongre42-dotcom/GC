@@ -284,7 +284,21 @@ void main() {
       expect(find.text('Settings and privacy'), findsNothing);
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
+
+      // Settings is a long ListView. Its lower account actions are built only
+      // when scrolled into view, so scroll before asserting they are present.
+      expect(find.text('Settings'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Log out'),
+        400,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Log out'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('About GC'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('About GC'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
