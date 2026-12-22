@@ -172,7 +172,7 @@ class GCContentBackend {
 
   static Future<List<GCContentItem>> _readFeedCache(String key) async {
     final file = await _feedCacheFile(key);
-    if (!await file.exists()) return const [];
+    if (!await file.exists()) throw StateError('No offline feed cache is available yet.');
     final decoded = jsonDecode(await file.readAsString()) as List<dynamic>;
     return decoded.map((row) => GCContentItem.fromCacheMap(Map<String, dynamic>.from(row as Map))).toList(growable: false);
   }
@@ -205,18 +205,49 @@ class GCContentBackend {
       final url = await _client.storage
           .from(reel ? 'gc-reel-media' : 'gc-post-media')
           .createSignedUrl(path, 86400);
-      final request = await HttpClient().getUrl(Uri.parse(url));
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('Media download failed: ${response.statusCode}');
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(Uri.parse(url));
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('Media download failed: ${response.statusCode}');
+        }
+        final temporary = File('${file.path}.tmp');
+        await response.pipe(temporary.openWrite());
+        if (await file.exists()) await file.delete();
+        await temporary.rename(file.path);
+      } finally {
+        client.close(force: true);
       }
-      final temporary = File('${file.path}.tmp');
-      await response.pipe(temporary.openWrite());
-      if (await file.exists()) await file.delete();
-      await temporary.rename(file.path);
+      await _trimMediaCache(directory, keep: file);
       return file;
     } catch (_) {
       return null;
+    }
+  }
+
+  static Future<void> _trimMediaCache(Directory directory, {required File keep}) async {
+    try {
+      final files = await directory.list().where((entity) => entity is File && !entity.path.endsWith('.tmp')).cast<File>().toList();
+      final stats = <File, FileStat>{};
+      var total = 0;
+      for (final file in files) {
+        final stat = await file.stat();
+        stats[file] = stat;
+        total += stat.size;
+      }
+      const maximumBytes = 150 * 1024 * 1024;
+      if (total <= maximumBytes) return;
+      files.sort((a, b) => stats[a]!.modified.compareTo(stats[b]!.modified));
+      for (final file in files) {
+        if (total <= maximumBytes) break;
+        if (file.path == keep.path) continue;
+        final size = stats[file]!.size;
+        await file.delete();
+        total -= size;
+      }
+    } catch (_) {
+      // Cache cleanup is best-effort; never interrupt media playback.
     }
   }
 
