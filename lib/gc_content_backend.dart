@@ -179,14 +179,27 @@ class GCContentBackend {
 
   /// Returns a previously downloaded media file when available. On a cache
   /// miss, downloads it once and keeps it for offline viewing later.
+  static Future<File?> existingCachedMediaFile(String path, {required bool reel}) async {
+    try {
+      final root = await getApplicationSupportDirectory();
+      final directory = Directory('${root.path}/gc_media_cache');
+      final key = base64Url.encode(utf8.encode('${reel ? 'reel' : 'post'}:$path')).replaceAll('=', '');
+      final file = File('${directory.path}/$key.media');
+      return await file.exists() && await file.length() > 0 ? file : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<File?> cachedMediaFile(String path, {required bool reel}) async {
     try {
+      final existing = await existingCachedMediaFile(path, reel: reel);
+      if (existing != null) return existing;
       final root = await getApplicationSupportDirectory();
       final directory = Directory('${root.path}/gc_media_cache');
       if (!await directory.exists()) await directory.create(recursive: true);
       final key = base64Url.encode(utf8.encode('${reel ? 'reel' : 'post'}:$path')).replaceAll('=', '');
       final file = File('${directory.path}/$key.media');
-      if (await file.exists() && await file.length() > 0) return file;
       final bytes = await _client.storage.from(reel ? 'gc-reel-media' : 'gc-post-media').download(path);
       final temporary = File('${file.path}.tmp');
       await temporary.writeAsBytes(bytes, flush: true);
@@ -194,7 +207,6 @@ class GCContentBackend {
       await temporary.rename(file.path);
       return file;
     } catch (_) {
-      // If offline and not cached, let the caller show its normal unavailable state.
       return null;
     }
   }
