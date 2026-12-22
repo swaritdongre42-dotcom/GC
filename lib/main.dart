@@ -3343,6 +3343,8 @@ class _GCAccountDetailsPage extends StatelessWidget {
               children: [
                 row('GC ID · Username', profile.handle),
                 const Divider(color: Colors.white12, height: 1),
+                row('Name', profile.fullName),
+                const Divider(color: Colors.white12, height: 1),
                 row('Email', email.isEmpty ? 'Not available' : email),
                 const Divider(color: Colors.white12, height: 1),
                 row('Account type', 'Personal'),
