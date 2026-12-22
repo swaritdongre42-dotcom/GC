@@ -200,9 +200,18 @@ class GCContentBackend {
       if (!await directory.exists()) await directory.create(recursive: true);
       final key = base64Url.encode(utf8.encode('${reel ? 'reel' : 'post'}:$path')).replaceAll('=', '');
       final file = File('${directory.path}/$key.media');
-      final bytes = await _client.storage.from(reel ? 'gc-reel-media' : 'gc-post-media').download(path);
+      // Stream the signed media response directly to disk. Avoid buffering
+      // entire videos in RAM, especially on lower-memory Android devices.
+      final url = await _client.storage
+          .from(reel ? 'gc-reel-media' : 'gc-post-media')
+          .createSignedUrl(path, 86400);
+      final request = await HttpClient().getUrl(Uri.parse(url));
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('Media download failed: ${response.statusCode}');
+      }
       final temporary = File('${file.path}.tmp');
-      await temporary.writeAsBytes(bytes, flush: true);
+      await response.pipe(temporary.openWrite());
       if (await file.exists()) await file.delete();
       await temporary.rename(file.path);
       return file;
