@@ -298,15 +298,19 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('About GC'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Account details'));
+      await tester.scrollUntilVisible(
+        find.text('Account info'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Account info'));
       await tester.pumpAndSettle();
 
-      expect(find.text('test@example.com'), findsOneWidget);
+      expect(find.text('Account info'), findsOneWidget);
       expect(find.text('@testuser'), findsOneWidget);
+      expect(find.text('Test User'), findsOneWidget);
       expect(find.text(_testProfile.id), findsNothing);
-      expect(find.text('GC ID · USERNAME'), findsOneWidget);
+      expect(find.text('GC ID'), findsOneWidget);
     });
 
     testWidgets('Edit profile opens a page and validates the username', (tester) async {
