@@ -1343,6 +1343,7 @@ class _HomePageState extends State<HomePage> {
         currentUserId: widget.profile.id,
         onOpenFriends: openFriends,
         onOpenUserSearch: openUserSearch,
+        isActive: selectedIndex == 1,
       ),
       const DropPage(),
       GCContentPage(
@@ -1350,6 +1351,7 @@ class _HomePageState extends State<HomePage> {
         profile: widget.profile,
         onProfileChanged: widget.onProfileChanged,
         onSignOut: () => _gcSignOut(context),
+        isActive: selectedIndex == 3,
       ),
       ProfilePage(
         profile: widget.profile,
@@ -1396,12 +1398,14 @@ class HomeFeedPage extends StatefulWidget {
   final String currentUserId;
   final VoidCallback onOpenFriends;
   final VoidCallback onOpenUserSearch;
+  final bool isActive;
   const HomeFeedPage({
     super.key,
     required this.firstName,
     required this.currentUserId,
     required this.onOpenFriends,
     required this.onOpenUserSearch,
+    this.isActive = true,
   });
 
   @override
@@ -1526,6 +1530,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
           key: const ValueKey('gc-home-mixed-feed'),
           contentType: 'all',
           currentUserId: widget.currentUserId,
+          isActive: widget.isActive,
         ),
       ),
     );
