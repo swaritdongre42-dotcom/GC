@@ -391,9 +391,12 @@ class GCContentCard extends StatefulWidget {
   State<GCContentCard> createState() => _GCContentCardState();
 }
 
-class _GCContentCardState extends State<GCContentCard> {
+class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveClientMixin<GCContentCard> {
   late GCContentItem _item;
   bool _likeInProgress = false;
+
+  @override
+  bool get wantKeepAlive => _item.isReel;
 
   @override
   void initState() { super.initState(); _item = widget.item; }
@@ -475,6 +478,7 @@ class _GCContentCardState extends State<GCContentCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Container(
       decoration: BoxDecoration(color: _contentSurface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white.withValues(alpha: .05))),
       clipBehavior: Clip.antiAlias,
@@ -488,7 +492,7 @@ class _GCContentCardState extends State<GCContentCard> {
         if (_item.mediaPath != null)
           _item.isReel
               ? widget.playReel
-                  ? SizedBox(height: 340, child: _GCReelPlayer(item: _item))
+                  ? SizedBox(height: 420, child: _GCReelPlayer(item: _item, isActive: widget.playReel))
                   : InkWell(
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => GCContentDetailPage(item: _item, currentUserId: widget.currentUserId),
@@ -838,7 +842,8 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
 
 class _GCReelPlayer extends StatefulWidget {
   final GCContentItem item;
-  const _GCReelPlayer({required this.item});
+  final bool isActive;
+  const _GCReelPlayer({required this.item, required this.isActive});
   @override
   State<_GCReelPlayer> createState() => _GCReelPlayerState();
 }
@@ -856,7 +861,22 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     super.initState();
     _liked = widget.item.likedByMe;
     _likes = widget.item.likeCount;
-    unawaited(_init());
+    if (widget.isActive) unawaited(_init());
+  }
+
+  @override
+  void didUpdateWidget(covariant _GCReelPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      final player = _controller;
+      if (!widget.isActive) {
+        if (player != null) unawaited(player.pause());
+      } else if (player == null) {
+        unawaited(_init());
+      } else if (!_completed) {
+        unawaited(player.play());
+      }
+    }
   }
 
   Future<void> _toggleLike() async {
@@ -891,7 +911,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
       controller.addListener(_watchPlayback);
       if (mounted) {
         setState(() {});
-        await controller.play();
+        if (widget.isActive) await controller.play();
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -947,7 +967,7 @@ class _GCReelPlayerState extends State<_GCReelPlayer> {
     final controller = _controller;
     return Stack(fit: StackFit.expand, children: [
       Container(color: Colors.black, child: controller != null && controller.value.isInitialized
-          ? FittedBox(fit: BoxFit.contain, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
+          ? FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller)))
           : Center(child: _error == null ? const CircularProgressIndicator() : Text('Video unavailable\n$_error', textAlign: TextAlign.center))),
       if (controller != null && controller.value.isInitialized && !_completed)
         Positioned.fill(child: GestureDetector(onTap: () {
