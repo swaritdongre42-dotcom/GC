@@ -546,13 +546,16 @@ class _GCPostMediaState extends State<_GCPostMedia> {
 
   Future<void> _load() async {
     try {
-      final file = await GCContentBackend.cachedMediaFile(widget.path, reel: false);
-      if (file != null) {
-        if (mounted) setState(() { _file = file; _loading = false; });
+      final cached = await GCContentBackend.existingCachedMediaFile(widget.path, reel: false);
+      if (cached != null) {
+        if (mounted) setState(() { _file = cached; _loading = false; });
         return;
       }
       final url = await GCContentBackend.createMediaUrl(widget.path, reel: false);
       if (mounted) setState(() { _url = url; _loading = false; });
+      // Render from the network immediately; persist the image in the
+      // background so the next launch can show it without a connection.
+      unawaited(GCContentBackend.cachedMediaFile(widget.path, reel: false));
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
