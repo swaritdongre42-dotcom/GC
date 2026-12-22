@@ -306,7 +306,7 @@ void main() {
       await tester.tap(find.text('Account info'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Account info'), findsOneWidget);
+      expect(find.text('Account details'), findsOneWidget);
       expect(find.text('@testuser'), findsOneWidget);
       expect(find.text('Test User'), findsOneWidget);
       expect(find.text(_testProfile.id), findsNothing);
