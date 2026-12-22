@@ -1,8 +1,12 @@
 /// Supabase data and media operations for GC posts and reels.
 library;
 
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -40,6 +44,40 @@ class GCContentItem {
   });
 
   bool get isReel => contentType == 'reel';
+
+  Map<String, dynamic> toCacheMap() => {
+    'id': id,
+    'user_id': userId,
+    'content_type': contentType,
+    'caption': caption,
+    'media_path': mediaPath,
+    'media_mime_type': mediaMimeType,
+    'created_at': createdAt.toIso8601String(),
+    'username': username,
+    'full_name': fullName,
+    'avatar_url': avatarUrl,
+    'like_count': likeCount,
+    'comment_count': commentCount,
+    'liked_by_me': likedByMe,
+    'bookmarked_by_me': bookmarkedByMe,
+  };
+
+  factory GCContentItem.fromCacheMap(Map<String, dynamic> row) => GCContentItem(
+    id: row['id'] as String,
+    userId: row['user_id'] as String,
+    contentType: row['content_type'] as String,
+    caption: row['caption'] as String? ?? '',
+    mediaPath: row['media_path'] as String?,
+    mediaMimeType: row['media_mime_type'] as String?,
+    createdAt: DateTime.parse(row['created_at'] as String),
+    username: row['username'] as String? ?? 'user',
+    fullName: row['full_name'] as String? ?? 'GC user',
+    avatarUrl: row['avatar_url'] as String?,
+    likeCount: row['like_count'] as int? ?? 0,
+    commentCount: row['comment_count'] as int? ?? 0,
+    likedByMe: row['liked_by_me'] as bool? ?? false,
+    bookmarkedByMe: row['bookmarked_by_me'] as bool? ?? false,
+  );
 
   factory GCContentItem.fromMap(
     Map<String, dynamic> row, {
@@ -115,6 +153,52 @@ class GCContentBackend {
     return id;
   }
 
+  static Future<File> _feedCacheFile(String key) async {
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory('${root.path}/gc_content_cache');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    final name = base64Url.encode(utf8.encode(key)).replaceAll('=', '');
+    return File('${directory.path}/$name.json');
+  }
+
+  static Future<void> _saveFeedCache(String key, List<GCContentItem> items) async {
+    try {
+      final file = await _feedCacheFile(key);
+      await file.writeAsString(jsonEncode(items.map((item) => item.toCacheMap()).toList()), flush: true);
+    } catch (_) {
+      // A cache write must never prevent the live feed from being shown.
+    }
+  }
+
+  static Future<List<GCContentItem>> _readFeedCache(String key) async {
+    final file = await _feedCacheFile(key);
+    if (!await file.exists()) return const [];
+    final decoded = jsonDecode(await file.readAsString()) as List<dynamic>;
+    return decoded.map((row) => GCContentItem.fromCacheMap(Map<String, dynamic>.from(row as Map))).toList(growable: false);
+  }
+
+  /// Returns a previously downloaded media file when available. On a cache
+  /// miss, downloads it once and keeps it for offline viewing later.
+  static Future<File?> cachedMediaFile(String path, {required bool reel}) async {
+    try {
+      final root = await getApplicationSupportDirectory();
+      final directory = Directory('${root.path}/gc_media_cache');
+      if (!await directory.exists()) await directory.create(recursive: true);
+      final key = base64Url.encode(utf8.encode('${reel ? 'reel' : 'post'}:$path')).replaceAll('=', '');
+      final file = File('${directory.path}/$key.media');
+      if (await file.exists() && await file.length() > 0) return file;
+      final bytes = await _client.storage.from(reel ? 'gc-reel-media' : 'gc-post-media').download(path);
+      final temporary = File('${file.path}.tmp');
+      await temporary.writeAsBytes(bytes, flush: true);
+      if (await file.exists()) await file.delete();
+      await temporary.rename(file.path);
+      return file;
+    } catch (_) {
+      // If offline and not cached, let the caller show its normal unavailable state.
+      return null;
+    }
+  }
+
   static Future<List<GCContentItem>> fetchFeed({
     String? contentType,
     String? profileId,
@@ -122,52 +206,65 @@ class GCContentBackend {
     int limit = 20,
     List<String>? postIds,
   }) async {
-    var query = _client.from('gc_content_posts').select(
-      '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
-    );
-    if (contentType != null && contentType != 'all') query = query.eq('content_type', contentType);
-    if (profileId != null) query = query.eq('user_id', profileId);
-    if (postIds != null) {
-      if (postIds.isEmpty) return const [];
-      query = query.inFilter('id', postIds);
-    }
-    final rows = await query
-        .order('created_at', ascending: false)
-        .range(offset, offset + limit - 1);
-    if (rows.isEmpty) return const [];
-
-    final ids = rows.map((row) => row['id'] as String).toList();
-    final results = await Future.wait([
-      _client.from('gc_content_likes').select('post_id,user_id').inFilter('post_id', ids),
-      _client.from('gc_content_comments').select('post_id').inFilter('post_id', ids),
-      _client.from('gc_content_bookmarks').select('post_id').eq('user_id', _userId).inFilter('post_id', ids),
-    ]);
-    final likeRows = results[0] as List;
-    final commentRows = results[1] as List;
-    final bookmarkRows = results[2] as List;
-    final likeCounts = <String, int>{};
-    final commentCounts = <String, int>{};
-    final liked = <String>{};
-    final bookmarked = bookmarkRows.map((row) => row['post_id'] as String).toSet();
-    for (final row in likeRows) {
-      final id = row['post_id'] as String;
-      likeCounts[id] = (likeCounts[id] ?? 0) + 1;
-      if (row['user_id'] == _userId) liked.add(id);
-    }
-    for (final row in commentRows) {
-      final id = row['post_id'] as String;
-      commentCounts[id] = (commentCounts[id] ?? 0) + 1;
-    }
-    return rows.map((row) {
-      final id = row['id'] as String;
-      return GCContentItem.fromMap(
-        Map<String, dynamic>.from(row),
-        likeCount: likeCounts[id] ?? 0,
-        commentCount: commentCounts[id] ?? 0,
-        likedByMe: liked.contains(id),
-        bookmarkedByMe: bookmarked.contains(id),
+    final userId = _client.auth.currentUser?.id ?? 'signed-out';
+    final cacheKey = 'feed:$userId:${contentType ?? 'all'}:${profileId ?? 'all'}:$offset:$limit:${postIds?.join(',') ?? 'all'}';
+    try {
+      var query = _client.from('gc_content_posts').select(
+        '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
       );
-    }).toList(growable: false);
+      if (contentType != null && contentType != 'all') query = query.eq('content_type', contentType);
+      if (profileId != null) query = query.eq('user_id', profileId);
+      if (postIds != null) {
+        if (postIds.isEmpty) return const [];
+        query = query.inFilter('id', postIds);
+      }
+      final rows = await query
+          .order('created_at', ascending: false)
+          .range(offset, offset + limit - 1);
+      if (rows.isEmpty) {
+        await _saveFeedCache(cacheKey, const []);
+        return const [];
+      }
+
+      final ids = rows.map((row) => row['id'] as String).toList();
+      final results = await Future.wait([
+        _client.from('gc_content_likes').select('post_id,user_id').inFilter('post_id', ids),
+        _client.from('gc_content_comments').select('post_id').inFilter('post_id', ids),
+        _client.from('gc_content_bookmarks').select('post_id').eq('user_id', _userId).inFilter('post_id', ids),
+      ]);
+      final likeRows = results[0] as List;
+      final commentRows = results[1] as List;
+      final bookmarkRows = results[2] as List;
+      final likeCounts = <String, int>{};
+      final commentCounts = <String, int>{};
+      final liked = <String>{};
+      final bookmarked = bookmarkRows.map((row) => row['post_id'] as String).toSet();
+      for (final row in likeRows) {
+        final id = row['post_id'] as String;
+        likeCounts[id] = (likeCounts[id] ?? 0) + 1;
+        if (row['user_id'] == userId) liked.add(id);
+      }
+      for (final row in commentRows) {
+        final id = row['post_id'] as String;
+        commentCounts[id] = (commentCounts[id] ?? 0) + 1;
+      }
+      final items = rows.map((row) {
+        final id = row['id'] as String;
+        return GCContentItem.fromMap(
+          Map<String, dynamic>.from(row),
+          likeCount: likeCounts[id] ?? 0,
+          commentCount: commentCounts[id] ?? 0,
+          likedByMe: liked.contains(id),
+          bookmarkedByMe: bookmarked.contains(id),
+        );
+      }).toList(growable: false);
+      await _saveFeedCache(cacheKey, items);
+      return items;
+    } catch (_) {
+      // Feed metadata remains readable without a connection once it has been
+      // opened successfully at least once.
+      return _readFeedCache(cacheKey);
+    }
   }
 
   static Future<String> uploadMedia({
