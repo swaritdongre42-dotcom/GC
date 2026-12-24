@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'gc_content_backend.dart';
+import 'gc_content_drafts.dart';
 import 'gc_profile.dart';
 import 'gc_settings_page.dart';
 import 'gc_media_picker.dart';
@@ -45,6 +46,13 @@ class _GCContentPageState extends State<GCContentPage> {
       MaterialPageRoute(builder: (_) => const GCContentTypePage()),
     );
     if (type == null || !mounted) return;
+    if (type == 'drafts') {
+      final published = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => const GCDraftsPage()),
+      );
+      if (published == true && mounted) setState(() => _refreshKey++);
+      return;
+    }
     final published = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
     );
@@ -107,13 +115,21 @@ class GCContentTypePage extends StatelessWidget {
         subtitle: const Text('Share a short video'),
         onTap: () => Navigator.pop(context, 'reel'),
       ),
+      const Divider(height: 24, color: Colors.white12),
+      ListTile(
+        leading: const Icon(Icons.drafts_outlined, color: _contentAccent),
+        title: const Text('Drafts'),
+        subtitle: const Text('Continue a post or reel saved on this device'),
+        onTap: () => Navigator.pop(context, 'drafts'),
+      ),
     ]),
   );
 }
 
 class GCComposeContentPage extends StatefulWidget {
   final String contentType;
-  const GCComposeContentPage({super.key, required this.contentType});
+  final GCContentDraft? draft;
+  const GCComposeContentPage({super.key, required this.contentType, this.draft});
   @override
   State<GCComposeContentPage> createState() => _GCComposeContentPageState();
 }
@@ -121,13 +137,49 @@ class GCComposeContentPage extends StatefulWidget {
 class _GCComposeContentPageState extends State<GCComposeContentPage> {
   final _caption = TextEditingController();
   Uint8List? _bytes;
+  File? _sourceFile;
   String? _extension;
   String? _mimeType;
   String? _fileName;
   String? _error;
+  String? _draftId;
   bool _busy = false;
 
   bool get _isReel => widget.contentType == 'reel';
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      _draftId = draft.id;
+      _caption.text = draft.caption;
+      _extension = draft.extension;
+      _mimeType = draft.mimeType;
+      _fileName = draft.fileName;
+      unawaited(_restoreDraft(draft));
+    }
+  }
+
+  Future<void> _restoreDraft(GCContentDraft draft) async {
+    final path = draft.mediaFilePath;
+    if (path == null) return;
+    try {
+      final file = File(path);
+      if (!await file.exists()) {
+        if (mounted) setState(() => _error = 'The media file for this draft is no longer available. Choose it again before publishing.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _sourceFile = file;
+        _bytes = bytes;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'GC could not restore this draft’s media. Choose the file again.');
+    }
+  }
 
   Future<void> _pick() async {
     try {
@@ -157,6 +209,7 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       // Keep the original media unchanged. The feed renderer handles the
       // source aspect ratio instead of stretching the upload.
       setState(() {
+        _sourceFile = media.file;
         _bytes = sourceData;
         _extension = media.extension;
         _mimeType = media.mimeType;
@@ -165,6 +218,36 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       });
     } catch (error) {
       if (mounted) setState(() => _error = 'Could not open media: $error');
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (_busy) return;
+    if (_caption.text.trim().isEmpty && _bytes == null) {
+      setState(() => _error = 'Add a caption or choose media before saving a draft.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final draft = await GCContentDraftStore.save(
+        id: _draftId,
+        contentType: widget.contentType,
+        caption: _caption.text,
+        sourceFile: _sourceFile,
+        mediaBytes: _sourceFile == null ? _bytes : null,
+        extension: _extension,
+        mimeType: _mimeType,
+        fileName: _fileName,
+      );
+      if (!mounted) return;
+      setState(() => _draftId = draft.id);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Draft saved on this device.')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not save this draft: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -183,6 +266,14 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
         extension: _extension,
         mimeType: _mimeType,
       );
+      final draftId = _draftId;
+      if (draftId != null) {
+        try {
+          await GCContentDraftStore.delete(draftId);
+        } catch (_) {
+          // Publishing must still complete if local draft cleanup fails.
+        }
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
@@ -209,7 +300,19 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
       appBar: AppBar(
         backgroundColor: _contentBg,
         title: Text(_isReel ? 'New reel' : 'New post'),
-        actions: [TextButton(onPressed: _busy ? null : _publish, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Share', style: TextStyle(color: _contentAccent, fontWeight: FontWeight.w800)))],
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _saveDraft,
+            child: const Text('Save draft', style: TextStyle(color: _contentAccent)),
+          ),
+          TextButton(
+            onPressed: _busy ? null : _publish,
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Share', style: TextStyle(color: _contentAccent, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 6),
+        ],
       ),
       body: ListView(padding: const EdgeInsets.all(18), children: [
         InkWell(
