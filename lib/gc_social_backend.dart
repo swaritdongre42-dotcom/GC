@@ -487,6 +487,27 @@ class GCSocialBackend {
         .eq('message_id', messageId);
   }
 
+  static Future<List<Map<String, dynamic>>> fetchPinnedMessages(String conversationId) async {
+    final pins = await _client.from('gc_pinned_messages')
+        .select('message_id,pinned_at')
+        .eq('conversation_id', conversationId)
+        .order('pinned_at', ascending: false);
+    if (pins.isEmpty) return const [];
+    final ids = pins.map((row) => row['message_id'] as String).toList(growable: false);
+    final messages = await _client.from('gc_messages')
+        .select()
+        .inFilter('id', ids);
+    final byId = {
+      for (final row in messages)
+        row['id'] as String: Map<String, dynamic>.from(row),
+    };
+    return pins.map((pin) => {
+      'message_id': pin['message_id'],
+      'pinned_at': pin['pinned_at'],
+      'message': byId[pin['message_id']],
+    }).where((row) => row['message'] != null).toList(growable: false);
+  }
+
   static Stream<List<Map<String, dynamic>>> watchPinnedMessages(String conversationId) {
     return _client.from('gc_pinned_messages')
         .stream(primaryKey: ['conversation_id', 'message_id'])
