@@ -156,7 +156,10 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
                 avatarUrl: group.avatarUrl,
                 initials: group.fullName.isNotEmpty ? group.fullName[0].toUpperCase() : 'G',
                 hasUnseen: group.hasUnseen,
-                onTap: () => _openGroup(index - 1),
+                onTap: () {
+                  final actualIndex = _groups.indexWhere((item) => item.userId == group.userId);
+                  if (actualIndex >= 0) _openGroup(actualIndex);
+                },
               );
             },
           ),
@@ -312,6 +315,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
       }
     }
     setState(() { _busy = true; _error = null; _uploadIndex = 0; });
+    final uploaded = <GCStoryItem>[];
     try {
       for (var i = 0; i < widget.media.length; i++) {
         final media = widget.media[i];
@@ -334,18 +338,27 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
             'y': 0.28 + (stickerIndex ~/ 3) * 0.12,
           });
         }
-        await GCStoryBackend.createStory(
+        final story = await GCStoryBackend.createStory(
           bytes: bytes,
           extension: cropped != null ? 'jpg' : media.extension,
           mimeType: cropped != null ? 'image/jpeg' : media.mimeType,
           caption: caption,
           overlays: overlays,
         );
+        uploaded.add(story);
         if (mounted) setState(() => _uploadIndex = i + 1);
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Could not publish the story. $error');
+      // A multi-item story share is all-or-nothing from the user's point of
+      // view. Remove already-created items rather than duplicating them when
+      // the user retries after a later upload fails.
+      for (final story in uploaded.reversed) {
+        try {
+          await GCStoryBackend.deleteStory(story);
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _error = 'Could not publish the stories. No completed batch was kept. $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -629,7 +642,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     if (!mounted || token != _loadToken) return;
     setState(() { _loading = true; _url = null; _error = null; _paused = false; });
     try {
-      await GCStoryBackend.markViewed(_story.id);
+      if (!_isMine) await GCStoryBackend.markViewed(_story.id);
       final url = await GCStoryBackend.createMediaUrl(_story.mediaPath);
       if (!mounted || token != _loadToken) return;
       if (_story.isVideo) {
@@ -746,21 +759,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: GestureDetector(
-          onTapDown: (details) {
-            final width = MediaQuery.sizeOf(context).width;
-            if (details.localPosition.dx < width * .34) {
-              _previous();
-            } else {
-              _advance();
-            }
-          },
-          onLongPressStart: (_) => _pause(),
-          onLongPressEnd: (_) => _resume(),
-          onVerticalDragEnd: (details) {
-            if ((details.primaryVelocity ?? 0) > 500) Navigator.of(context).pop();
-          },
-          child: Stack(fit: StackFit.expand, children: [
+        child: Stack(fit: StackFit.expand, children: [
             if (video != null && video.value.isInitialized)
               Center(
                 child: AspectRatio(
@@ -775,6 +774,29 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
               const ColoredBox(color: Color(0xFF171625)),
             if (story.overlays.isNotEmpty)
               Positioned.fill(child: IgnorePointer(child: _buildOverlays(story))),
+            // Keep tap/hold navigation in the story canvas only. Header actions
+            // are separate siblings above this region, so sound/delete/close do
+            // not also advance the story.
+            Positioned.fill(
+              top: 78,
+              bottom: 62,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTapUp: (details) {
+                  final width = MediaQuery.sizeOf(context).width;
+                  if (details.localPosition.dx < width * .34) {
+                    _previous();
+                  } else {
+                    _advance();
+                  }
+                },
+                onLongPressStart: (_) => _pause(),
+                onLongPressEnd: (_) => _resume(),
+                onVerticalDragEnd: (details) {
+                  if ((details.primaryVelocity ?? 0) > 500) Navigator.of(context).pop();
+                },
+              ),
+            ),
             if (story.caption.isNotEmpty && story.overlays.every((item) => item['type'] != 'text'))
               Positioned(
                 left: 18, right: 18, bottom: 74,
@@ -845,7 +867,6 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
             if (_paused)
               const Center(child: Icon(Icons.pause_circle_filled_rounded, color: Colors.white70, size: 56)),
           ]),
-        ),
       ),
     );
   }
@@ -860,18 +881,21 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
               top: (constraints.maxHeight * ((overlay['y'] as num?)?.toDouble() ?? .7)).clamp(0.0, constraints.maxHeight - 40).toDouble(),
               child: overlay['type'] == 'emoji'
                   ? Text(overlay['text'] as String? ?? '✨', style: const TextStyle(fontSize: 36))
-                  : Container(
-                      constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
-                      child: Text(
-                        overlay['text'] as String? ?? '',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                  : FractionalTranslation(
+                      translation: const Offset(-0.5, 0),
+                      child: Container(
+                        constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                        child: Text(
+                          overlay['text'] as String? ?? '',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                          ),
                         ),
                       ),
                     ),
