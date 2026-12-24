@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_backend.dart';
@@ -14,6 +13,7 @@ import 'gc_content_pages.dart';
 import 'gc_notifications_page.dart';
 import 'gc_content_notifications_backend.dart';
 import 'gc_image_editor.dart';
+import 'gc_media_picker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -3394,7 +3394,6 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   late final TextEditingController nameController;
   late final TextEditingController usernameController;
   late final TextEditingController bioController;
-  final ImagePicker imagePicker = ImagePicker();
   Uint8List? selectedAvatarBytes;
   String? selectedAvatarExtension;
   bool removeAvatarRequested = false;
@@ -3426,14 +3425,15 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   Future<void> pickAvatar() async {
     if (busy) return;
     try {
-      final picked = await imagePicker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 85,
+      final picked = await Navigator.of(context).push<List<GCMediaSelection>>(
+        MaterialPageRoute(builder: (_) => const GCMediaPickerPage(
+          kind: GCMediaPickerKind.images,
+          maxSelection: 1,
+          title: 'Choose profile photo',
+        )),
       );
-      if (picked == null || !mounted) return;
-      final sourceBytes = await picked.readAsBytes();
+      if (picked == null || picked.isEmpty || !mounted) return;
+      final sourceBytes = await picked.first.file.readAsBytes();
       if (!mounted) return;
       if (sourceBytes.isEmpty || sourceBytes.length > 5 * 1024 * 1024) {
         setState(() => errorText = 'Choose an image smaller than 5 MB.');
@@ -3458,14 +3458,15 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   Future<void> pickBanner() async {
     if (busy) return;
     try {
-      final picked = await imagePicker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1800,
-        maxHeight: 900,
-        imageQuality: 88,
+      final picked = await Navigator.of(context).push<List<GCMediaSelection>>(
+        MaterialPageRoute(builder: (_) => const GCMediaPickerPage(
+          kind: GCMediaPickerKind.images,
+          maxSelection: 1,
+          title: 'Choose profile banner',
+        )),
       );
-      if (picked == null || !mounted) return;
-      final sourceBytes = await picked.readAsBytes();
+      if (picked == null || picked.isEmpty || !mounted) return;
+      final sourceBytes = await picked.first.file.readAsBytes();
       if (!mounted) return;
       if (sourceBytes.isEmpty || sourceBytes.length > 8 * 1024 * 1024) {
         setState(() => errorText = 'Choose a banner image smaller than 8 MB.');
