@@ -1,6 +1,6 @@
 -- GC pre-launch safety and notification controls.
 -- Apply after gc_profiles.sql, gc_content.sql, gc_content_notifications.sql,
--- gc_social_messaging.sql and gc_account_privacy_blocks_shared_themes.sql.
+-- gc_social_messaging.sql, gc_stories.sql and gc_account_privacy_blocks_shared_themes.sql.
 
 begin;
 
@@ -43,6 +43,7 @@ create table if not exists public.gc_content_reports (
   reporter_id uuid not null references public.profiles(id) on delete cascade,
   target_user_id uuid references public.profiles(id) on delete set null,
   post_id uuid references public.gc_content_posts(id) on delete set null,
+  story_id uuid references public.gc_stories(id) on delete set null,
   reason text not null check (
     reason in ('spam', 'harassment', 'impersonation', 'inappropriate_content', 'other')
   ),
@@ -51,7 +52,7 @@ create table if not exists public.gc_content_reports (
   review_status text not null default 'pending'
     check (review_status in ('pending', 'reviewing', 'resolved', 'dismissed')),
   constraint gc_content_reports_has_target
-    check (target_user_id is not null or post_id is not null),
+    check (target_user_id is not null or post_id is not null or story_id is not null),
   constraint gc_content_reports_not_self
     check (target_user_id is null or target_user_id <> reporter_id)
 );
@@ -62,7 +63,7 @@ create index if not exists gc_content_reports_pending_idx
 alter table public.gc_content_reports enable row level security;
 revoke all on public.gc_content_reports from anon, authenticated;
 revoke insert on public.gc_content_reports from authenticated;
-grant insert (reporter_id, target_user_id, post_id, reason, details)
+grant insert (reporter_id, target_user_id, post_id, story_id, reason, details)
   on public.gc_content_reports to authenticated;
 
 drop policy if exists "GC users submit reports" on public.gc_content_reports;
@@ -71,7 +72,7 @@ create policy "GC users submit reports"
   with check (
     reporter_id = auth.uid()
     and review_status = 'pending'
-    and (target_user_id is not null or post_id is not null)
+    and (target_user_id is not null or post_id is not null or story_id is not null)
     and (
       post_id is null
       or exists (
@@ -79,6 +80,15 @@ create policy "GC users submit reports"
         from public.gc_content_posts p
         where p.id = post_id
           and (target_user_id is null or p.user_id = target_user_id)
+      )
+    )
+    and (
+      story_id is null
+      or exists (
+        select 1
+        from public.gc_stories s
+        where s.id = story_id
+          and (target_user_id is null or s.user_id = target_user_id)
       )
     )
   );
