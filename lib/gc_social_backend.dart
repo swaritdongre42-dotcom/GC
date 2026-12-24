@@ -1,10 +1,13 @@
 /// Supabase operations for GC's friend and direct-message features.
 library;
 
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'gc_social_models.dart';
 import 'gc_profile.dart';
@@ -166,6 +169,43 @@ class GCSocialBackend {
   static Future<int> fetchFriendCount(String userId) async {
     final value = await _client.rpc('gc_friend_count', params: {'target_user': userId});
     return (value as num).toInt();
+  }
+
+  static Future<File> _followingCacheFile(String userId) async {
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory('${root.path}/gc_social_cache');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    return File('${directory.path}/following-$userId.json');
+  }
+
+  /// Returns the signed-in user and their accepted friends. A small local
+  /// copy lets the Following feed open offline after its first successful sync.
+  static Future<List<String>> fetchFollowingUserIds() async {
+    final userId = _userId;
+    try {
+      final friends = await fetchProfileFriends(userId);
+      final blocked = await fetchBlockedUserIds();
+      final blockedSet = blocked.toSet();
+      final ids = <String>{
+        userId,
+        ...friends.map((friend) => friend.id).where((id) => !blockedSet.contains(id)),
+      }.toList(growable: false);
+      try {
+        final file = await _followingCacheFile(userId);
+        await file.writeAsString(jsonEncode(ids), flush: true);
+      } catch (_) {}
+      return ids;
+    } catch (error) {
+      try {
+        final file = await _followingCacheFile(userId);
+        if (await file.exists()) {
+          final raw = jsonDecode(await file.readAsString()) as List<dynamic>;
+          final cached = raw.whereType<String>().toSet()..add(userId);
+          return cached.toList(growable: false);
+        }
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   static Future<List<GCProfile>> fetchProfileFriends(String profileId) async {
