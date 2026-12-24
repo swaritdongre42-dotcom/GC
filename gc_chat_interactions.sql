@@ -45,7 +45,8 @@ create policy "GC members add their own message reactions"
     and public.gc_is_conversation_member(conversation_id)
     and exists (
       select 1 from public.gc_messages m
-      where m.id = message_id and m.conversation_id = conversation_id
+      where m.id = gc_message_reactions.message_id
+        and m.conversation_id = gc_message_reactions.conversation_id
     )
     and exists (
       select 1 from public.gc_conversations c
@@ -104,7 +105,8 @@ create policy "GC members pin messages"
     and public.gc_is_conversation_member(conversation_id)
     and exists (
       select 1 from public.gc_messages m
-      where m.id = message_id and m.conversation_id = conversation_id
+      where m.id = gc_pinned_messages.message_id
+        and m.conversation_id = gc_pinned_messages.conversation_id
     )
     and exists (
       select 1 from public.gc_conversations c
@@ -138,8 +140,8 @@ create policy "GC friends send messages"
       reply_to_id is null
       or exists (
         select 1 from public.gc_messages parent
-        where parent.id = reply_to_id
-          and parent.conversation_id = conversation_id
+        where parent.id = gc_messages.reply_to_id
+          and parent.conversation_id = gc_messages.conversation_id
       )
     )
   );
@@ -190,11 +192,15 @@ create trigger gc_message_pin_revision
 
 do $gc_realtime$
 begin
-  alter publication supabase_realtime add table public.gc_message_reactions;
-  alter publication supabase_realtime add table public.gc_pinned_messages;
-exception
-  when duplicate_object then null;
-  when undefined_object then null;
+  begin
+    alter publication supabase_realtime add table public.gc_message_reactions;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.gc_pinned_messages;
+  exception when duplicate_object then null;
+  end;
+exception when undefined_object then null;
 end;
 $gc_realtime$;
 
