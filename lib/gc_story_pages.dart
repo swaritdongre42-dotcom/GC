@@ -7,6 +7,8 @@ import 'package:video_player/video_player.dart';
 import 'gc_image_editor.dart';
 import 'gc_media_picker.dart';
 import 'gc_story_backend.dart';
+import 'gc_safety_pages.dart';
+import 'gc_social_backend.dart';
 
 const _storyBackground = Color(0xFF080811);
 const _storySurface = Color(0xFF171625);
@@ -787,6 +789,30 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     if (mounted) setState(() => _muted = next);
   }
 
+  Future<void> _reportCurrentStory() async {
+    await showGCReportDialog(
+      context,
+      targetUserId: _story.userId,
+      storyId: _story.id,
+      title: 'Report story',
+    );
+  }
+
+  Future<void> _muteStoryAuthor() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await GCSocialBackend.muteUser(_story.userId);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('@${_story.username} has been muted. Their posts and Stories will be hidden from your feeds.')),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Could not mute this account: $error')));
+    }
+  }
+
   Future<void> _deleteCurrent() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -921,9 +947,44 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                       onPressed: _toggleSound,
                       icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
                     ),
-                  if (_isMine)
-                    IconButton(tooltip: 'Delete story', onPressed: _deleteCurrent,
-                      icon: const Icon(Icons.more_horiz_rounded, color: Colors.white)),
+                  PopupMenuButton<String>(
+                    tooltip: 'Story options',
+                    icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
+                    onSelected: (value) {
+                      if (value == 'delete') _deleteCurrent();
+                      if (value == 'report') _reportCurrentStory();
+                      if (value == 'mute') _muteStoryAuthor();
+                    },
+                    itemBuilder: (_) => _isMine
+                        ? const [
+                            PopupMenuItem<String>(
+                              value: 'delete',
+                              child: Row(children: [
+                                Icon(Icons.delete_outline_rounded, color: Color(0xFFFF8A9A), size: 19),
+                                SizedBox(width: 10),
+                                Text('Delete story'),
+                              ]),
+                            ),
+                          ]
+                        : const [
+                            PopupMenuItem<String>(
+                              value: 'report',
+                              child: Row(children: [
+                                Icon(Icons.flag_outlined, color: Color(0xFFFFC46B), size: 19),
+                                SizedBox(width: 10),
+                                Text('Report story'),
+                              ]),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'mute',
+                              child: Row(children: [
+                                Icon(Icons.volume_off_outlined, size: 19),
+                                SizedBox(width: 10),
+                                Text('Mute account'),
+                              ]),
+                            ),
+                          ],
+                  ),
                   IconButton(tooltip: 'Close story', onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, color: Colors.white)),
                 ]),
