@@ -188,7 +188,9 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
     if (yes != true || !mounted) return;
     try {
       await GCContentDraftStore.delete(draft.id);
-      if (mounted) setState(() => _drafts = _drafts.where((item) => item.id != draft.id).toList());
+      if (mounted) {
+        setState(() => _drafts = _drafts.where((item) => item.id != draft.id).toList());
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not delete draft: $error')),
