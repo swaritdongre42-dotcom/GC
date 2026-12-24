@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'gc_content_backend.dart';
 import 'gc_profile.dart';
 import 'gc_settings_page.dart';
+import 'gc_media_picker.dart';
 
 const _contentBg = Color(0xFF090912);
 const _contentSurface = Color(0xFF171625);
@@ -118,7 +118,6 @@ class GCComposeContentPage extends StatefulWidget {
 
 class _GCComposeContentPageState extends State<GCComposeContentPage> {
   final _caption = TextEditingController();
-  final _picker = ImagePicker();
   Uint8List? _bytes;
   String? _extension;
   String? _mimeType;
@@ -130,28 +129,36 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
 
   Future<void> _pick() async {
     try {
-      final file = _isReel
-          ? await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 90))
-          : await _picker.pickImage(source: ImageSource.gallery, imageQuality: 88);
-      if (file == null) return;
-      final ext = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (_isReel ? 'mp4' : 'jpg');
-      const images = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif'};
-      const videos = {'mp4': 'video/mp4', 'webm': 'video/webm', 'mov': 'video/quicktime'};
-      final mime = (_isReel ? videos : images)[ext];
-      if (mime == null) {
-        setState(() => _error = 'That media format is not supported.');
+      final selected = await Navigator.of(context).push<List<GCMediaSelection>>(
+        MaterialPageRoute(
+          builder: (_) => GCMediaPickerPage(
+            kind: _isReel ? GCMediaPickerKind.videos : GCMediaPickerKind.images,
+            maxSelection: 1,
+            title: _isReel ? 'Choose a video' : 'Choose a photo',
+          ),
+        ),
+      );
+      if (selected == null || selected.isEmpty || !mounted) return;
+      final media = selected.first;
+      const images = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'};
+      const videos = {'video/mp4', 'video/webm', 'video/quicktime'};
+      if (!(_isReel ? videos : images).contains(media.mimeType)) {
+        setState(() => _error = 'That media format is not supported by GC yet.');
         return;
       }
-      final sourceData = await file.readAsBytes();
+      final sourceData = await media.file.readAsBytes();
       if (!mounted) return;
-      if (!mounted) return;
-      // Keep the uploaded file unchanged so portrait, landscape, square,
-      // panoramic and other aspect ratios are all preserved.
+      if (sourceData.isEmpty) {
+        setState(() => _error = 'That file is empty or unavailable.');
+        return;
+      }
+      // Keep the original media unchanged. The feed renderer handles the
+      // source aspect ratio instead of stretching the upload.
       setState(() {
         _bytes = sourceData;
-        _extension = ext;
-        _mimeType = mime;
-        _fileName = file.name;
+        _extension = media.extension;
+        _mimeType = media.mimeType;
+        _fileName = media.file.uri.pathSegments.last;
         _error = null;
       });
     } catch (error) {
