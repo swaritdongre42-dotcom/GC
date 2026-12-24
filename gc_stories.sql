@@ -24,13 +24,13 @@ create table if not exists public.gc_stories (
   constraint gc_stories_overlays_array check (jsonb_typeof(overlays) = 'array')
 );
 
+-- Keep expiry checks in the query/RLS policy. A moving expression such as
+-- now() cannot be used in a PostgreSQL partial-index predicate.
 create index if not exists gc_stories_active_feed_idx
-  on public.gc_stories (created_at desc)
-  where expires_at > now();
+  on public.gc_stories (expires_at, created_at desc);
 
 create index if not exists gc_stories_owner_active_idx
-  on public.gc_stories (user_id, created_at desc)
-  where expires_at > now();
+  on public.gc_stories (user_id, expires_at, created_at desc);
 
 create table if not exists public.gc_story_views (
   story_id uuid not null references public.gc_stories(id) on delete cascade,
