@@ -421,9 +421,83 @@ class GCSocialBackend {
     await _client.removeChannel(channel);
   }
 
+  static const Set<String> _messageReactions = {
+    '❤️', '😂', '😮', '😢', '👍', '🙏', '🔥',
+  };
+
+  static Future<List<Map<String, dynamic>>> fetchMessageReactions(
+    List<String> messageIds,
+  ) async {
+    if (messageIds.isEmpty) return const [];
+    final rows = await _client.from('gc_message_reactions')
+        .select('message_id,user_id,reaction')
+        .inFilter('message_id', messageIds);
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList(growable: false);
+  }
+
+  static Future<void> toggleMessageReaction({
+    required String conversationId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    if (!_messageReactions.contains(reaction)) {
+      throw ArgumentError('That reaction is not available.');
+    }
+    final existing = await _client.from('gc_message_reactions')
+        .select('reaction')
+        .eq('conversation_id', conversationId)
+        .eq('message_id', messageId)
+        .eq('user_id', _userId)
+        .maybeSingle();
+    if (existing?['reaction'] == reaction) {
+      await _client.from('gc_message_reactions')
+          .delete()
+          .eq('conversation_id', conversationId)
+          .eq('message_id', messageId)
+          .eq('user_id', _userId);
+      return;
+    }
+    await _client.from('gc_message_reactions').upsert({
+      'conversation_id': conversationId,
+      'message_id': messageId,
+      'user_id': _userId,
+      'reaction': reaction,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'message_id,user_id');
+  }
+
+  static Future<void> pinMessage({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    await _client.from('gc_pinned_messages').upsert({
+      'conversation_id': conversationId,
+      'message_id': messageId,
+      'pinned_by': _userId,
+    }, onConflict: 'conversation_id,message_id', ignoreDuplicates: true);
+  }
+
+  static Future<void> unpinMessage({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    await _client.from('gc_pinned_messages')
+        .delete()
+        .eq('conversation_id', conversationId)
+        .eq('message_id', messageId);
+  }
+
+  static Stream<List<Map<String, dynamic>>> watchPinnedMessages(String conversationId) {
+    return _client.from('gc_pinned_messages')
+        .stream(primaryKey: ['conversation_id', 'message_id'])
+        .eq('conversation_id', conversationId)
+        .order('pinned_at', ascending: false);
+  }
+
   static Future<GCMessage> sendTextMessage({
     required String conversationId,
     required String text,
+    String? replyToId,
   }) async {
     final body = text.trim();
     if (body.isEmpty) {
@@ -439,6 +513,7 @@ class GCSocialBackend {
           'sender_id': _userId,
           'message_type': 'text',
           'body': body,
+          'reply_to_id': replyToId,
         })
         .select()
         .single();
@@ -451,6 +526,7 @@ class GCSocialBackend {
     required String extension,
     required String mimeType,
     required GCMessageType type,
+    String? replyToId,
   }) async {
     if (type == GCMessageType.text) {
       throw ArgumentError('Media upload requires an image, GIF or video type.');
@@ -485,6 +561,7 @@ class GCSocialBackend {
             'media_path': path,
             'media_mime_type': mimeType,
             'media_size_bytes': bytes.length,
+            'reply_to_id': replyToId,
           })
           .select()
           .single();
