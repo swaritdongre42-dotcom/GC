@@ -32,7 +32,7 @@ Future<void> showGCReportDialog(
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
-              value: reason,
+              initialValue: reason,
               dropdownColor: _reportSurface,
               decoration: InputDecoration(
                 labelText: 'Reason',
