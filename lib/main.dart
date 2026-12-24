@@ -1420,6 +1420,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
   final Map<int, List<Map<String, String>>> postComments = {};
   StreamSubscription<List<Map<String, dynamic>>>? _notificationSubscription;
   bool _hasUnreadNotifications = false;
+  String _feedMode = 'for_you';
 
   @override
   void initState() {
@@ -1533,13 +1534,52 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               child: GCStoriesStrip(currentUserId: widget.currentUserId),
             ),
           SliverToBoxAdapter(child: _greetingBanner()),
+          SliverToBoxAdapter(child: _buildFeedModeSelector()),
         ],
         body: GCContentFeed(
           key: const ValueKey('gc-home-mixed-feed'),
           contentType: 'all',
           currentUserId: widget.currentUserId,
           isActive: widget.isActive,
+          followingOnly: _feedMode == 'following',
         ),
+      ),
+    );
+  }
+
+  Widget _buildFeedModeSelector() {
+    Widget choice(String value, String label, IconData icon) {
+      final selected = _feedMode == value;
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: TextButton.icon(
+            onPressed: selected ? null : () => setState(() => _feedMode = value),
+            style: TextButton.styleFrom(
+              foregroundColor: selected ? Colors.white : Colors.white60,
+              backgroundColor: selected ? GCApp.primary : Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: Icon(icon, size: 17),
+            label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF171625),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.white.withValues(alpha: .06)),
+        ),
+        child: Row(children: [
+          choice('for_you', 'For you', Icons.auto_awesome_rounded),
+          choice('following', 'Following', Icons.people_alt_outlined),
+        ]),
       ),
     );
   }
