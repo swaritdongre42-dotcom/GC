@@ -89,7 +89,12 @@ class GCStoryBackend {
         .limit(150);
     if (rows.isEmpty) return const [];
 
-    final mutedIds = await GCSocialBackend.fetchMutedUserIds();
+    var mutedIds = <String>[];
+    try {
+      mutedIds = await GCSocialBackend.fetchMutedUserIds();
+    } catch (_) {
+      // Keep Stories available when the mute-settings migration is not yet applied.
+    }
     final visibleRows = mutedIds.isEmpty
         ? rows
         : rows.where((row) => !mutedIds.contains(row['user_id'] as String)).toList();
