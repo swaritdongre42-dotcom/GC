@@ -10,6 +10,8 @@ import 'gc_content_backend.dart';
 import 'gc_profile.dart';
 import 'gc_settings_page.dart';
 import 'gc_media_picker.dart';
+import 'gc_social_backend.dart';
+import 'gc_safety_pages.dart';
 
 const _contentBg = Color(0xFF090912);
 const _contentSurface = Color(0xFF171625);
@@ -479,6 +481,30 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
     }
   }
 
+  Future<void> _muteAuthor() async {
+    try {
+      await GCSocialBackend.muteUser(_item.userId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('@${_item.username} has been muted. Their posts and Stories will be hidden from your feeds.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not mute this account: $error')),
+      );
+    }
+  }
+
+  Future<void> _reportPost() async {
+    await showGCReportDialog(
+      context,
+      targetUserId: _item.userId,
+      postId: _item.id,
+      title: 'Report post',
+    );
+  }
+
   Future<void> _delete() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -514,6 +540,33 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
           leading: CircleAvatar(backgroundColor: const Color(0xFF29223B), backgroundImage: _item.avatarUrl == null ? null : NetworkImage(_item.avatarUrl!), child: _item.avatarUrl == null ? const Icon(Icons.person_outline, color: _contentAccent) : null),
           title: Text(_item.fullName, style: const TextStyle(fontWeight: FontWeight.w800)),
           subtitle: Text('@${_item.username}', style: const TextStyle(color: _contentAccent, fontSize: 12)),
+          trailing: _item.userId == widget.currentUserId
+              ? null
+              : PopupMenuButton<String>(
+                  tooltip: 'Post options',
+                  onSelected: (value) {
+                    if (value == 'mute') _muteAuthor();
+                    if (value == 'report') _reportPost();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem<String>(
+                      value: 'mute',
+                      child: Row(children: [
+                        Icon(Icons.volume_off_outlined, size: 19),
+                        SizedBox(width: 10),
+                        Text('Mute account'),
+                      ]),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'report',
+                      child: Row(children: [
+                        Icon(Icons.flag_outlined, size: 19, color: Color(0xFFFFC46B)),
+                        SizedBox(width: 10),
+                        Text('Report post'),
+                      ]),
+                    ),
+                  ],
+                ),
           onLongPress: _item.userId == widget.currentUserId ? _delete : null,
         ),
         if (_item.mediaPath != null)
