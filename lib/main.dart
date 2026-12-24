@@ -3168,11 +3168,17 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
                 style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5),
               ),
             )
-          else
+          else ...[
+            GCStoryHighlightsStrip(
+              profile: value,
+              currentUserId: GCBackend.currentUser?.id ?? '',
+            ),
+            const SizedBox(height: 10),
             GCProfileContent(
               profileId: value.id,
               currentUserId: GCBackend.currentUser?.id ?? '',
             ),
+          ],
         ],
       ),
     );
@@ -3385,6 +3391,11 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ),
           const SizedBox(height: 22),
+          GCStoryHighlightsStrip(
+            profile: profile,
+            currentUserId: GCBackend.currentUser?.id ?? profile.id,
+          ),
+          const SizedBox(height: 10),
           GCProfileContent(
             key: ValueKey('${profile.id}-$profileContentVersion'),
             profileId: profile.id,
