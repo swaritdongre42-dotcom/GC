@@ -222,7 +222,7 @@ class _GCMediaPickerPageState extends State<GCMediaPickerPage> {
                                     value: _album,
                                     isExpanded: true,
                                     dropdownColor: const Color(0xFF171625),
-                                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: accent),
+                                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: accent),
                                     items: _albums.map((album) => DropdownMenuItem(
                                       value: album,
                                       child: Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis),
