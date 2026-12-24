@@ -124,6 +124,38 @@ class GCSocialBackend {
     return value == true;
   }
 
+  static Future<void> muteUser(String targetUserId) async {
+    if (targetUserId == _userId) throw ArgumentError('You cannot mute your own account.');
+    await _client.from('gc_user_mutes').upsert({
+      'muter_id': _userId,
+      'muted_id': targetUserId,
+    }, onConflict: 'muter_id,muted_id', ignoreDuplicates: true);
+  }
+
+  static Future<void> unmuteUser(String targetUserId) async {
+    await _client.from('gc_user_mutes')
+        .delete()
+        .eq('muter_id', _userId)
+        .eq('muted_id', targetUserId);
+  }
+
+  static Future<List<String>> fetchMutedUserIds() async {
+    final rows = await _client.from('gc_user_mutes')
+        .select('muted_id')
+        .eq('muter_id', _userId)
+        .order('created_at', ascending: false);
+    return rows.map((row) => row['muted_id'] as String).toList(growable: false);
+  }
+
+  static Future<bool> isMutedByMe(String targetUserId) async {
+    final row = await _client.from('gc_user_mutes')
+        .select('muted_id')
+        .eq('muter_id', _userId)
+        .eq('muted_id', targetUserId)
+        .maybeSingle();
+    return row != null;
+  }
+
   static Future<bool> canViewProfileContent(String profileOwnerId) async {
     final value = await _client.rpc('gc_can_view_profile_content', params: {
       'profile_owner': profileOwnerId,
