@@ -261,15 +261,24 @@ class GCContentBackend {
     int offset = 0,
     int limit = 20,
     List<String>? postIds,
+    List<String>? authorIds,
   }) async {
     final userId = _client.auth.currentUser?.id ?? 'signed-out';
-    final cacheKey = 'feed:$userId:${contentType ?? 'all'}:${profileId ?? 'all'}:$offset:$limit:${postIds?.join(',') ?? 'all'}';
+    final sortedAuthorIds = authorIds == null ? null : (List<String>.from(authorIds)..sort());
+    final cacheKey = 'feed:$userId:${contentType ?? 'all'}:${profileId ?? 'all'}:$offset:$limit:${postIds?.join(',') ?? 'all'}:${sortedAuthorIds?.join(',') ?? 'all'}';
     try {
       var query = _client.from('gc_content_posts').select(
         '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
       );
       if (contentType != null && contentType != 'all') query = query.eq('content_type', contentType);
       if (profileId != null) query = query.eq('user_id', profileId);
+      if (authorIds != null) {
+        if (authorIds.isEmpty) {
+          await _saveFeedCache(cacheKey, const []);
+          return const [];
+        }
+        query = query.inFilter('user_id', authorIds);
+      }
       if (postIds != null) {
         if (postIds.isEmpty) return const [];
         query = query.inFilter('id', postIds);
