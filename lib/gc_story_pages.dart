@@ -728,6 +728,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     if (yes != true || !mounted) return;
     try {
       await GCStoryBackend.deleteStory(_story);
+      if (!mounted) return;
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete story: $error')));
