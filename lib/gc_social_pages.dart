@@ -1018,10 +1018,8 @@ class _GCConversationPageState extends State<GCConversationPage> {
                             trailing: IconButton(
                               tooltip: 'Unpin message',
                               onPressed: savingMessageAction ? null : () async {
-                                await GCSocialBackend.unpinMessage(
-                                  conversationId: widget.conversation.id,
-                                  messageId: message.id,
-                                );
+                                await _togglePin(message);
+                                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                               },
                               icon: const Icon(Icons.push_pin, color: Colors.white54),
                             ),
