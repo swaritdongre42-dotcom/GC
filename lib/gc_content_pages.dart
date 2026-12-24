@@ -192,9 +192,11 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
         setState(() => _drafts = _drafts.where((item) => item.id != draft.id).toList());
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete draft: $error')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete draft: $error')),
+        );
+      }
     }
   }
 
