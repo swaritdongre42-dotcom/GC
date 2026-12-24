@@ -323,7 +323,6 @@ class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
 
   Future<void> _open(GCStoryHighlight highlight) async {
     if (highlight.stories.isEmpty) return;
-    final first = highlight.stories.first;
     final group = GCStoryGroup(
       userId: widget.profile.id,
       username: widget.profile.username,
