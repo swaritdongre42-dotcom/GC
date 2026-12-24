@@ -3277,7 +3277,11 @@ class _ProfilePageState extends State<ProfilePage> {
                   );
                   if (type == null || !mounted) return;
                   final published = await navigator.push<bool>(
-                    MaterialPageRoute(builder: (_) => GCComposeContentPage(contentType: type)),
+                    MaterialPageRoute(
+                      builder: (_) => type == 'drafts'
+                          ? const GCDraftsPage()
+                          : GCComposeContentPage(contentType: type),
+                    ),
                   );
                   if (published == true && mounted) setState(() => profileContentVersion++);
                 },
