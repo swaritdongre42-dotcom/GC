@@ -1319,7 +1319,9 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     if (!mounted || token != _loadToken) return;
     setState(() { _loading = true; _url = null; _error = null; _paused = false; });
     try {
-      if (!_isMine) await GCStoryBackend.markViewed(_story.id);
+      if (!_isMine && _story.expiresAt.isAfter(DateTime.now())) {
+        await GCStoryBackend.markViewed(_story.id);
+      }
       final url = await GCStoryBackend.createMediaUrl(_story.mediaPath);
       if (!mounted || token != _loadToken) return;
       if (_story.isVideo) {
@@ -1537,8 +1539,12 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                   const SizedBox(width: 9),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(_group.username, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
-                      Text(_timeLabel(story.createdAt), style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                      Text(_group.title ?? _group.username,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                      Text(_group.title == null
+                          ? _timeLabel(story.createdAt)
+                          : '@${_group.username} · ${_timeLabel(story.createdAt)}',
+                        style: const TextStyle(fontSize: 10, color: Colors.white70)),
                     ]),
                   ),
                   if (story.isVideo)
