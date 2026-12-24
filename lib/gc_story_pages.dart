@@ -1197,8 +1197,16 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
   }
 
   Widget _buildOverlays(GCStoryItem story) {
+    final strokes = story.overlays
+        .where((overlay) => overlay['type'] == 'stroke')
+        .map(_GCStoryStroke.fromOverlay)
+        .toList(growable: false);
     return LayoutBuilder(
       builder: (context, constraints) => Stack(children: [
+        if (strokes.isNotEmpty)
+          Positioned.fill(
+            child: CustomPaint(painter: _GCStoryStrokePainter(strokes)),
+          ),
         for (final overlay in story.overlays)
           if (overlay['type'] == 'text' || overlay['type'] == 'emoji')
             Positioned(
