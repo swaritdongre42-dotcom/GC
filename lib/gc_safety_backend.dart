@@ -25,11 +25,12 @@ class GCSafetyBackend {
   static Future<void> submitReport({
     String? targetUserId,
     String? postId,
+    String? storyId,
     required String reason,
     String details = '',
   }) async {
-    if (targetUserId == null && postId == null) {
-      throw ArgumentError('Choose an account or post to report.');
+    if (targetUserId == null && postId == null && storyId == null) {
+      throw ArgumentError('Choose an account or piece of content to report.');
     }
     if (targetUserId == _userId) {
       throw ArgumentError('You cannot report your own account.');
@@ -46,6 +47,7 @@ class GCSafetyBackend {
       'reporter_id': _userId,
       'target_user_id': targetUserId,
       'post_id': postId,
+      'story_id': storyId,
       'reason': reason,
       'details': note,
     });
