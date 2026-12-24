@@ -403,16 +403,16 @@ class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
                     onTap: _loading ? null : _create,
                     child: Column(children: [
                       Container(
-                        width: 62,
-                        height: 62,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _storySurface,
                           border: Border.all(color: _storyLilac.withValues(alpha: .65), width: 1.5),
                         ),
-                        child: const Icon(Icons.add_rounded, color: _storyLilac, size: 27),
+                        child: const Icon(Icons.add_rounded, color: _storyLilac, size: 23),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 3),
                       const Text('New', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
                     ]),
                   ),
@@ -554,9 +554,9 @@ class _GCStoryHighlightCoverState extends State<_GCStoryHighlightCover> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 62,
-      height: 62,
-      padding: const EdgeInsets.all(2.5),
+      width: 44,
+      height: 44,
+      padding: const EdgeInsets.all(2),
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(colors: [Color(0xFF9B70E8), Color(0xFF4A315D)]),
