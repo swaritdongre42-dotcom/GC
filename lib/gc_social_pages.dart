@@ -1588,56 +1588,95 @@ class _GCConversationPageState extends State<GCConversationPage> {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      tooltip: 'Attach photo or GIF',
-                      onPressed: sending ? null : () => pickMedia(video: false),
-                      icon: Icon(Icons.image_outlined, color: _accentColor),
-                    ),
-                    IconButton(
-                      tooltip: 'Attach video',
-                      onPressed: sending ? null : () => pickMedia(video: true),
-                      icon: Icon(Icons.videocam_outlined, color: _accentColor),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        minLines: 1,
-                        maxLines: 5,
-                        textCapitalization: TextCapitalization.sentences,
-                        onChanged: _onComposerChanged,
-                        onSubmitted: (_) => send(),
-                        decoration: InputDecoration(
-                          hintText: 'Message…',
-                          filled: true,
-                          fillColor: _incomingColor,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(22),
-                            borderSide: BorderSide.none,
+                    if (replyingToId != null)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.fromLTRB(12, 7, 4, 7),
+                        decoration: BoxDecoration(
+                          color: _incomingColor,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border(left: BorderSide(color: _accentColor, width: 3)),
+                        ),
+                        child: Row(children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Replying to message',
+                                  style: TextStyle(color: _accentColor, fontSize: 10, fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 2),
+                                Text(replyingToPreview ?? 'Message',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                              ],
+                            ),
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 12,
+                          IconButton(
+                            tooltip: 'Cancel reply',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() {
+                              replyingToId = null;
+                              replyingToPreview = null;
+                            }),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                        ]),
+                      ),
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Attach photo or GIF',
+                          onPressed: sending ? null : () => pickMedia(video: false),
+                          icon: Icon(Icons.image_outlined, color: _accentColor),
+                        ),
+                        IconButton(
+                          tooltip: 'Attach video',
+                          onPressed: sending ? null : () => pickMedia(video: true),
+                          icon: Icon(Icons.videocam_outlined, color: _accentColor),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: controller,
+                            minLines: 1,
+                            maxLines: 5,
+                            textCapitalization: TextCapitalization.sentences,
+                            onChanged: _onComposerChanged,
+                            onSubmitted: (_) => send(),
+                            decoration: InputDecoration(
+                              hintText: 'Message…',
+                              filled: true,
+                              fillColor: _incomingColor,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 12,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: _accentColor,
-                        foregroundColor: Colors.black,
-                        fixedSize: const Size(46, 46),
-                      ),
-                      onPressed: sending ? null : send,
-                      icon: sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_rounded),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          style: IconButton.styleFrom(
+                            backgroundColor: _accentColor,
+                            foregroundColor: Colors.black,
+                            fixedSize: const Size(46, 46),
+                          ),
+                          onPressed: sending ? null : send,
+                          icon: sending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.send_rounded),
+                        ),
+                      ],
                     ),
                   ],
                 ),
