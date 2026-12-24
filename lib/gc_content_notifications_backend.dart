@@ -48,10 +48,49 @@ class GCContentNotification {
   }
 }
 
+class GCContentNotificationPreferences {
+  final bool likesEnabled;
+  final bool commentsEnabled;
+
+  const GCContentNotificationPreferences({
+    this.likesEnabled = true,
+    this.commentsEnabled = true,
+  });
+
+  factory GCContentNotificationPreferences.fromMap(Map<String, dynamic> row) =>
+      GCContentNotificationPreferences(
+        likesEnabled: row['content_likes_enabled'] as bool? ?? true,
+        commentsEnabled: row['content_comments_enabled'] as bool? ?? true,
+      );
+}
+
 class GCContentNotificationsBackend {
   GCContentNotificationsBackend._();
 
   static SupabaseClient get _client => Supabase.instance.client;
+
+  static Future<GCContentNotificationPreferences> fetchPreferences() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return const GCContentNotificationPreferences();
+    final row = await _client.from('gc_notification_preferences')
+        .select('content_likes_enabled,content_comments_enabled')
+        .eq('user_id', userId)
+        .maybeSingle();
+    return row == null
+        ? const GCContentNotificationPreferences()
+        : GCContentNotificationPreferences.fromMap(Map<String, dynamic>.from(row));
+  }
+
+  static Future<void> savePreferences(GCContentNotificationPreferences preferences) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    await _client.from('gc_notification_preferences').upsert({
+      'user_id': userId,
+      'content_likes_enabled': preferences.likesEnabled,
+      'content_comments_enabled': preferences.commentsEnabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'user_id');
+  }
 
   static Future<List<GCContentNotification>> fetchLatest({int limit = 50}) async {
     if (_client.auth.currentUser == null) return const [];
