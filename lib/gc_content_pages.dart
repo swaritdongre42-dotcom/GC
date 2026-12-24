@@ -243,7 +243,7 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
                         final draft = _drafts[index];
-                        final fileExists = draft.mediaFilePath != null && File(draft.mediaFilePath!).existsSync();
+                        final hasMedia = draft.mediaFilePath != null;
                         return Material(
                           color: _contentSurface,
                           borderRadius: BorderRadius.circular(16),
@@ -259,7 +259,7 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
                               child: Icon(
                                 draft.isReel
                                     ? Icons.video_library_outlined
-                                    : fileExists ? Icons.image_outlined : Icons.notes_rounded,
+                                    : hasMedia ? Icons.image_outlined : Icons.notes_rounded,
                                 color: _contentAccent,
                               ),
                             ),
@@ -272,7 +272,7 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(
-                              '${draft.isReel ? 'Reel' : 'Post'} · ${_dateLabel(draft.updatedAt)}${draft.mediaFilePath != null && !fileExists ? ' · Media unavailable' : ''}',
+                              '${draft.isReel ? 'Reel' : 'Post'} · ${_dateLabel(draft.updatedAt)}',
                               style: const TextStyle(color: Colors.white54, fontSize: 11),
                             ),
                             trailing: PopupMenuButton<String>(
