@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
 
@@ -11,6 +10,7 @@ import 'gc_profile.dart';
 import 'gc_social_backend.dart';
 import 'gc_social_models.dart';
 import 'gc_image_editor.dart';
+import 'gc_media_picker.dart';
 
 String _safeSocialText(String? value) {
   if (value == null || value.isEmpty) return '';
@@ -803,10 +803,15 @@ class _GCConversationPageState extends State<GCConversationPage> {
   }
 
   Future<void> _pickSharedBackground() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
-    if (picked == null || !mounted) return;
-    final sourceBytes = await picked.readAsBytes();
+    final picked = await Navigator.of(context).push<List<GCMediaSelection>>(
+      MaterialPageRoute(builder: (_) => const GCMediaPickerPage(
+        kind: GCMediaPickerKind.images,
+        maxSelection: 1,
+        title: 'Choose chat background',
+      )),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final sourceBytes = await picked.first.file.readAsBytes();
     if (!mounted) return;
     final editedBytes = await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute(builder: (_) => GCImageEditorPage(
@@ -1010,24 +1015,25 @@ class _GCConversationPageState extends State<GCConversationPage> {
 
   Future<void> pickMedia({required bool video}) async {
     if (sending) return;
-    final picker = ImagePicker();
-    final file = video
-        ? await picker.pickVideo(source: ImageSource.gallery)
-        : await picker.pickImage(source: ImageSource.gallery);
-    if (file == null || !mounted) return;
-    final extension = file.name.contains('.')
-        ? file.name.split('.').last.toLowerCase()
-        : (video ? 'mp4' : 'jpg');
-    final mime = switch (extension) {
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      'gif' => 'image/gif',
-      'mp4' => 'video/mp4',
-      'mov' => 'video/quicktime',
-      'webm' => 'video/webm',
-      _ => '',
+    final selected = await Navigator.of(context).push<List<GCMediaSelection>>(
+      MaterialPageRoute(builder: (_) => GCMediaPickerPage(
+        kind: video ? GCMediaPickerKind.videos : GCMediaPickerKind.images,
+        maxSelection: 1,
+        title: video ? 'Choose a video' : 'Choose a photo',
+      )),
+    );
+    if (selected == null || selected.isEmpty || !mounted) return;
+    final file = selected.first.file;
+    final extension = selected.first.extension;
+    final mime = selected.first.mimeType;
+    const supported = {
+      'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+      'video/mp4', 'video/quicktime', 'video/webm',
     };
+    if (!supported.contains(mime)) {
+      setState(() => errorText = 'That media format is not supported in chats.');
+      return;
+    }
     final type = video
         ? GCMessageType.video
         : extension == 'gif'
