@@ -14,6 +14,7 @@ import 'gc_notifications_page.dart';
 import 'gc_content_notifications_backend.dart';
 import 'gc_image_editor.dart';
 import 'gc_media_picker.dart';
+import 'gc_story_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1526,6 +1527,10 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
               const SizedBox(width: 4),
             ],
           ),
+          if (GCBackend.isReady)
+            SliverToBoxAdapter(
+              child: GCStoriesStrip(currentUserId: widget.currentUserId),
+            ),
           SliverToBoxAdapter(child: _greetingBanner()),
         ],
         body: GCContentFeed(
