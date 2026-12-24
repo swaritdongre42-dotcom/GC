@@ -126,6 +126,179 @@ class GCContentTypePage extends StatelessWidget {
   );
 }
 
+class GCDraftsPage extends StatefulWidget {
+  const GCDraftsPage({super.key});
+
+  @override
+  State<GCDraftsPage> createState() => _GCDraftsPageState();
+}
+
+class _GCDraftsPageState extends State<GCDraftsPage> {
+  List<GCContentDraft> _drafts = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      final drafts = await GCContentDraftStore.loadAll();
+      if (mounted) setState(() { _drafts = drafts; _loading = false; });
+    } catch (error) {
+      if (mounted) setState(() { _error = 'Could not load drafts: $error'; _loading = false; });
+    }
+  }
+
+  Future<void> _openDraft(GCContentDraft draft) async {
+    final published = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => GCComposeContentPage(
+        contentType: draft.contentType,
+        draft: draft,
+      )),
+    );
+    if (!mounted) return;
+    if (published == true) {
+      Navigator.of(context).pop(true);
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteDraft(GCContentDraft draft) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _contentSurface,
+        title: const Text('Delete this draft?'),
+        content: const Text('The saved text and local media copy will be removed from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete', style: TextStyle(color: Color(0xFFFF8A9A))),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await GCContentDraftStore.delete(draft.id);
+      if (mounted) setState(() => _drafts = _drafts.where((item) => item.id != draft.id).toList());
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete draft: $error')),
+      );
+    }
+  }
+
+  String _dateLabel(DateTime value) {
+    final local = value.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _contentBg,
+    appBar: AppBar(
+      backgroundColor: _contentBg,
+      title: const Text('Drafts'),
+      actions: [
+        IconButton(tooltip: 'Refresh drafts', onPressed: _loading ? null : _load,
+          icon: const Icon(Icons.refresh_rounded)),
+      ],
+    ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator(color: _contentAccent))
+        : _error != null
+            ? Center(child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  TextButton(onPressed: _load, child: const Text('Try again')),
+                ]),
+              ))
+            : _drafts.isEmpty
+                ? const Center(child: Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.drafts_outlined, size: 54, color: _contentAccent),
+                      SizedBox(height: 14),
+                      Text('No drafts yet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 7),
+                      Text('Save a post or reel while creating it, then come back here to continue.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, height: 1.45)),
+                    ]),
+                  ))
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                      itemCount: _drafts.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final draft = _drafts[index];
+                        final fileExists = draft.mediaFilePath != null && File(draft.mediaFilePath!).existsSync();
+                        return Material(
+                          color: _contentSurface,
+                          borderRadius: BorderRadius.circular(16),
+                          child: ListTile(
+                            onTap: () => _openDraft(draft),
+                            leading: Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF29223B),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                draft.isReel
+                                    ? Icons.video_library_outlined
+                                    : fileExists ? Icons.image_outlined : Icons.notes_rounded,
+                                color: _contentAccent,
+                              ),
+                            ),
+                            title: Text(
+                              draft.caption.isEmpty
+                                  ? (draft.fileName ?? (draft.isReel ? 'Untitled reel' : 'Untitled post'))
+                                  : draft.caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              '${draft.isReel ? 'Reel' : 'Post'} · ${_dateLabel(draft.updatedAt)}${draft.mediaFilePath != null && !fileExists ? ' · Media unavailable' : ''}',
+                              style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            ),
+                            trailing: PopupMenuButton<String>(
+                              tooltip: 'Draft options',
+                              onSelected: (value) {
+                                if (value == 'delete') _deleteDraft(draft);
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem<String>(
+                                  value: 'delete',
+                                  child: Row(children: [
+                                    Icon(Icons.delete_outline_rounded, color: Color(0xFFFF8A9A)),
+                                    SizedBox(width: 8),
+                                    Text('Delete draft'),
+                                  ]),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+  );
+}
+
 class GCComposeContentPage extends StatefulWidget {
   final String contentType;
   final GCContentDraft? draft;
