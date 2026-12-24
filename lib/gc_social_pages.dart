@@ -1276,10 +1276,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
         replyToId: replyingToId,
       );
       controller.clear();
-      if (mounted) setState(() {
-        replyingToId = null;
-        replyingToPreview = null;
-      });
+      if (mounted) {
+        setState(() {
+          replyingToId = null;
+          replyingToPreview = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => errorText = 'Message could not be sent. Check your connection and try again.');
     } finally {
