@@ -85,6 +85,9 @@ class GCMessage {
   final String? mediaPath;
   final String? mediaMimeType;
   final int? mediaSizeBytes;
+  final String? replyToId;
+  final int reactionRevision;
+  final int pinRevision;
   final DateTime createdAt;
 
   const GCMessage({
@@ -96,6 +99,9 @@ class GCMessage {
     required this.mediaPath,
     required this.mediaMimeType,
     required this.mediaSizeBytes,
+    this.replyToId,
+    this.reactionRevision = 0,
+    this.pinRevision = 0,
     required this.createdAt,
   });
 
@@ -112,6 +118,9 @@ class GCMessage {
       mediaPath: map['media_path'] as String?,
       mediaMimeType: map['media_mime_type'] as String?,
       mediaSizeBytes: (map['media_size_bytes'] as num?)?.toInt(),
+      replyToId: map['reply_to_id'] as String?,
+      reactionRevision: (map['reaction_revision'] as num?)?.toInt() ?? 0,
+      pinRevision: (map['pin_revision'] as num?)?.toInt() ?? 0,
       createdAt: _date(map['created_at']),
     );
   }
