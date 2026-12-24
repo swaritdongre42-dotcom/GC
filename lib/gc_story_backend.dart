@@ -168,14 +168,16 @@ class GCStoryBackend {
         .inFilter('highlight_id', highlightIds)
         .order('position');
     final storyIds = itemRows.map((row) => row['story_id'] as String).toSet().toList(growable: false);
-    if (storyIds.isEmpty) return highlightRows.map((row) => GCStoryHighlight(
-      id: row['id'] as String,
-      ownerId: row['owner_id'] as String,
-      title: row['title'] as String,
-      position: (row['position'] as num).toInt(),
-      coverStoryId: row['cover_story_id'] as String?,
-      stories: const [],
-    )).toList(growable: false);
+    if (storyIds.isEmpty) {
+      return highlightRows.map((row) => GCStoryHighlight(
+        id: row['id'] as String,
+        ownerId: row['owner_id'] as String,
+        title: row['title'] as String,
+        position: (row['position'] as num).toInt(),
+        coverStoryId: row['cover_story_id'] as String?,
+        stories: const [],
+      )).toList(growable: false);
+    }
 
     final storyRows = await _client
         .from('gc_stories')
