@@ -262,16 +262,21 @@ class GCContentBackend {
     int limit = 20,
     List<String>? postIds,
     List<String>? authorIds,
+    String? searchQuery,
   }) async {
     final userId = _client.auth.currentUser?.id ?? 'signed-out';
     final sortedAuthorIds = authorIds == null ? null : (List<String>.from(authorIds)..sort());
-    final cacheKey = 'feed:$userId:${contentType ?? 'all'}:${profileId ?? 'all'}:$offset:$limit:${postIds?.join(',') ?? 'all'}:${sortedAuthorIds?.join(',') ?? 'all'}';
+    final normalizedSearch = searchQuery?.trim().replaceAll('%', ' ').replaceAll('_', ' ').trim();
+    final cacheKey = 'feed:$userId:${contentType ?? 'all'}:${profileId ?? 'all'}:$offset:$limit:${postIds?.join(',') ?? 'all'}:${sortedAuthorIds?.join(',') ?? 'all'}:${normalizedSearch ?? ''}';
     try {
       var query = _client.from('gc_content_posts').select(
         '*, profiles!gc_content_posts_user_id_fkey(id,username,full_name,avatar_url)',
       );
       if (contentType != null && contentType != 'all') query = query.eq('content_type', contentType);
       if (profileId != null) query = query.eq('user_id', profileId);
+      if (normalizedSearch != null && normalizedSearch.length >= 2) {
+        query = query.ilike('caption', '%$normalizedSearch%');
+      }
       if (authorIds != null) {
         if (authorIds.isEmpty) {
           await _saveFeedCache(cacheKey, const []);
