@@ -1248,10 +1248,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
         type: type,
         replyToId: replyingToId,
       );
-      if (mounted) setState(() {
-        replyingToId = null;
-        replyingToPreview = null;
-      });
+      if (mounted) {
+        setState(() {
+          replyingToId = null;
+          replyingToPreview = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => errorText = 'Media could not be sent. Check that it is a supported file under 25 MB.');
     } finally {
