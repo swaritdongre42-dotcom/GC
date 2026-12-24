@@ -61,13 +61,16 @@ create index if not exists gc_content_reports_pending_idx
 
 alter table public.gc_content_reports enable row level security;
 revoke all on public.gc_content_reports from anon, authenticated;
-grant insert on public.gc_content_reports to authenticated;
+revoke insert on public.gc_content_reports from authenticated;
+grant insert (reporter_id, target_user_id, post_id, reason, details)
+  on public.gc_content_reports to authenticated;
 
 drop policy if exists "GC users submit reports" on public.gc_content_reports;
 create policy "GC users submit reports"
   on public.gc_content_reports for insert to authenticated
   with check (
     reporter_id = auth.uid()
+    and review_status = 'pending'
     and (target_user_id is not null or post_id is not null)
     and (
       post_id is null
