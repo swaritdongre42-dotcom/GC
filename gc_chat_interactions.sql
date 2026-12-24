@@ -1,6 +1,6 @@
 -- GC direct-message replies, reactions and pinned messages.
--- Apply after gc_social_messaging.sql, gc_chat_experience.sql and
--- gc_message_unsend_realtime.sql.
+-- Apply after gc_social_messaging.sql, gc_account_privacy_blocks_shared_themes.sql,
+-- gc_chat_experience.sql and gc_message_unsend_realtime.sql.
 
 begin;
 
@@ -63,6 +63,11 @@ create policy "GC users update their own message reactions"
   with check (
     user_id = auth.uid()
     and public.gc_is_conversation_member(conversation_id)
+    and exists (
+      select 1 from public.gc_messages m
+      where m.id = gc_message_reactions.message_id
+        and m.conversation_id = gc_message_reactions.conversation_id
+    )
     and exists (
       select 1 from public.gc_conversations c
       where c.id = conversation_id
