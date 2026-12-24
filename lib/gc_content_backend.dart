@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'gc_social_backend.dart';
+
 class GCContentItem {
   final String id;
   final String userId;
