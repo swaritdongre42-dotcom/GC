@@ -272,9 +272,19 @@ class GCContentBackend {
         if (postIds.isEmpty) return const [];
         query = query.inFilter('id', postIds);
       }
-      final rows = await query
+      var rows = await query
           .order('created_at', ascending: false)
           .range(offset, offset + limit - 1);
+      if (profileId == null && rows.isNotEmpty) {
+        try {
+          final mutedIds = await GCSocialBackend.fetchMutedUserIds();
+          if (mutedIds.isNotEmpty) {
+            rows = rows.where((row) => !mutedIds.contains(row['user_id'] as String)).toList();
+          }
+        } catch (_) {
+          // The feed should remain available if mute preferences cannot refresh.
+        }
+      }
       if (rows.isEmpty) {
         await _saveFeedCache(cacheKey, const []);
         return const [];
