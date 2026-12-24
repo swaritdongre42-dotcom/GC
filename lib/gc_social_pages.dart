@@ -1248,7 +1248,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
         extension: uploadExtension,
         mimeType: uploadMime,
         type: type,
+        replyToId: replyingToId,
       );
+      if (mounted) setState(() {
+        replyingToId = null;
+        replyingToPreview = null;
+      });
     } catch (e) {
       if (mounted) setState(() => errorText = 'Media could not be sent. Check that it is a supported file under 25 MB.');
     } finally {
@@ -1268,8 +1273,13 @@ class _GCConversationPageState extends State<GCConversationPage> {
       await GCSocialBackend.sendTextMessage(
         conversationId: widget.conversation.id,
         text: text,
+        replyToId: replyingToId,
       );
       controller.clear();
+      if (mounted) setState(() {
+        replyingToId = null;
+        replyingToPreview = null;
+      });
     } catch (e) {
       if (mounted) setState(() => errorText = 'Message could not be sent. Check your connection and try again.');
     } finally {
