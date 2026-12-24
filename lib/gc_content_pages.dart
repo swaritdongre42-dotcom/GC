@@ -850,7 +850,20 @@ class GCContentCard extends StatefulWidget {
   final ValueChanged<GCContentItem> onChanged;
   final VoidCallback onDeleted;
   final bool playReel;
-  const GCContentCard({super.key, required this.item, required this.currentUserId, required this.onChanged, required this.onDeleted, this.playReel = false});
+  final bool profilePinControls;
+  final bool isPinned;
+  final VoidCallback? onProfilePinChanged;
+  const GCContentCard({
+    super.key,
+    required this.item,
+    required this.currentUserId,
+    required this.onChanged,
+    required this.onDeleted,
+    this.playReel = false,
+    this.profilePinControls = false,
+    this.isPinned = false,
+    this.onProfilePinChanged,
+  });
   @override
   State<GCContentCard> createState() => _GCContentCardState();
 }
@@ -945,6 +958,61 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
     );
   }
 
+  Future<void> _showOwnPostActions() async {
+    if (!widget.profilePinControls) {
+      await _delete();
+      return;
+    }
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _contentSurface,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                widget.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                color: _contentAccent,
+              ),
+              title: Text(widget.isPinned ? 'Unpin from profile' : 'Pin to profile'),
+              subtitle: const Text('Up to three posts or Reels can be pinned.'),
+              onTap: () => Navigator.of(sheetContext).pop(widget.isPinned ? 'unpin' : 'pin'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF8A9A)),
+              title: const Text('Delete post', style: TextStyle(color: Color(0xFFFF8A9A))),
+              onTap: () => Navigator.of(sheetContext).pop('delete'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'delete') {
+      await _delete();
+      return;
+    }
+    try {
+      if (action == 'pin') {
+        await GCContentBackend.pinProfilePost(_item.id);
+      } else if (action == 'unpin') {
+        await GCContentBackend.unpinProfilePost(_item.id);
+      }
+      if (!mounted) return;
+      widget.onProfilePinChanged?.call();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(action == 'pin' ? 'Post pinned to your profile.' : 'Post unpinned.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update profile pin: $error')),
+      );
+    }
+  }
+
   Future<void> _delete() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -1007,7 +1075,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
                     ),
                   ],
                 ),
-          onLongPress: _item.userId == widget.currentUserId ? _delete : null,
+          onLongPress: _item.userId == widget.currentUserId ? _showOwnPostActions : null,
         ),
         if (_item.mediaPath != null)
           _item.isReel
@@ -1178,18 +1246,46 @@ class GCProfileContent extends StatefulWidget {
 }
 
 class _GCProfileContentState extends State<GCProfileContent> {
-  late Future<List<GCContentItem>> _items;
+  late Future<({List<GCContentItem> items, Map<String, int> pinnedPositions})> _content;
 
   @override
   void initState() {
     super.initState();
-    _items = GCContentBackend.fetchFeed(contentType: 'all', profileId: widget.profileId, limit: 60);
+    _content = _loadProfileContent();
+  }
+
+  Future<({List<GCContentItem> items, Map<String, int> pinnedPositions})> _loadProfileContent() async {
+    final items = await GCContentBackend.fetchFeed(
+      contentType: 'all',
+      profileId: widget.profileId,
+      limit: 60,
+    );
+    Map<String, int> pins = {};
+    try {
+      pins = await GCContentBackend.fetchProfilePinnedPostPositions(widget.profileId);
+    } catch (_) {
+      // The post grid remains usable if the optional pin migration is not applied yet.
+    }
+    items.sort((a, b) {
+      final aPosition = pins[a.id];
+      final bPosition = pins[b.id];
+      if (aPosition != null && bPosition != null) return aPosition.compareTo(bPosition);
+      if (aPosition != null) return -1;
+      if (bPosition != null) return 1;
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return (items: items, pinnedPositions: pins);
+  }
+
+  void _refreshProfileContent() {
+    if (!mounted) return;
+    setState(() => _content = _loadProfileContent());
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<GCContentItem>>(
-      future: _items,
+    return FutureBuilder<({List<GCContentItem> items, Map<String, int> pinnedPositions})>(
+      future: _content,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
@@ -1208,7 +1304,9 @@ class _GCProfileContentState extends State<GCProfileContent> {
               style: const TextStyle(color: Colors.white54)),
           );
         }
-        final items = snapshot.data ?? const <GCContentItem>[];
+        final content = snapshot.data;
+        final items = content?.items ?? const <GCContentItem>[];
+        final pinnedPositions = content?.pinnedPositions ?? const <String, int>{};
         if (items.isEmpty) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 42),
@@ -1228,10 +1326,18 @@ class _GCProfileContentState extends State<GCProfileContent> {
           ),
           itemBuilder: (context, index) {
             final item = items[index];
+            final isPinned = pinnedPositions.containsKey(item.id);
             return _GCProfileGridTile(
               item: item,
+              isPinned: isPinned,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => GCContentDetailPage(item: item, currentUserId: widget.currentUserId),
+                builder: (_) => GCContentDetailPage(
+                  item: item,
+                  currentUserId: widget.currentUserId,
+                  isPinned: isPinned,
+                  profilePinControls: widget.profileId == widget.currentUserId,
+                  onProfilePinChanged: _refreshProfileContent,
+                ),
               )),
             );
           },
@@ -1258,8 +1364,13 @@ class _GCProfileGridSkeleton extends StatelessWidget {
 
 class _GCProfileGridTile extends StatelessWidget {
   final GCContentItem item;
+  final bool isPinned;
   final VoidCallback onTap;
-  const _GCProfileGridTile({required this.item, required this.onTap});
+  const _GCProfileGridTile({
+    required this.item,
+    required this.onTap,
+    this.isPinned = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1280,6 +1391,12 @@ class _GCProfileGridTile extends StatelessWidget {
                           : const Center(child: Icon(Icons.image_outlined, color: Colors.white38)),
                     ),
         ),
+        if (isPinned)
+          const Positioned(
+            left: 6,
+            top: 6,
+            child: Icon(Icons.push_pin_rounded, color: Colors.white, size: 17),
+          ),
         if (item.isReel)
           const Positioned(right: 6, top: 6, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20)),
         if (item.caption.isNotEmpty)
@@ -1292,7 +1409,17 @@ class _GCProfileGridTile extends StatelessWidget {
 class GCContentDetailPage extends StatelessWidget {
   final GCContentItem item;
   final String currentUserId;
-  const GCContentDetailPage({super.key, required this.item, required this.currentUserId});
+  final bool profilePinControls;
+  final bool isPinned;
+  final VoidCallback? onProfilePinChanged;
+  const GCContentDetailPage({
+    super.key,
+    required this.item,
+    required this.currentUserId,
+    this.profilePinControls = false,
+    this.isPinned = false,
+    this.onProfilePinChanged,
+  });
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1307,6 +1434,9 @@ class GCContentDetailPage extends StatelessWidget {
           onChanged: (_) {},
           onDeleted: () => Navigator.of(context).pop(),
           playReel: true,
+          profilePinControls: profilePinControls,
+          isPinned: isPinned,
+          onProfilePinChanged: onProfilePinChanged,
         ),
       ],
     ),
