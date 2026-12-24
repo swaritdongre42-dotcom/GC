@@ -471,6 +471,43 @@ class GCContentBackend {
     }
   }
 
+  static Future<Map<String, int>> fetchProfilePinnedPostPositions(String profileId) async {
+    final rows = await _client.from('gc_profile_pinned_posts')
+        .select('post_id,position')
+        .eq('owner_id', profileId)
+        .order('position');
+    return {
+      for (final row in rows)
+        row['post_id'] as String: (row['position'] as num).toInt(),
+    };
+  }
+
+  static Future<void> pinProfilePost(String postId) async {
+    final userId = _userId;
+    final existing = await _client.from('gc_profile_pinned_posts')
+        .select('post_id,position')
+        .eq('owner_id', userId)
+        .order('position');
+    if (existing.any((row) => row['post_id'] == postId)) return;
+    if (existing.length >= 3) {
+      throw StateError('You can pin up to three posts or reels. Unpin one first.');
+    }
+    final used = existing.map((row) => (row['position'] as num).toInt()).toSet();
+    final available = [0, 1, 2].firstWhere((position) => !used.contains(position));
+    await _client.from('gc_profile_pinned_posts').insert({
+      'owner_id': userId,
+      'post_id': postId,
+      'position': available,
+    });
+  }
+
+  static Future<void> unpinProfilePost(String postId) async {
+    await _client.from('gc_profile_pinned_posts')
+        .delete()
+        .eq('owner_id', _userId)
+        .eq('post_id', postId);
+  }
+
   static Future<List<GCContentComment>> fetchComments(String postId) async {
     final rows = await _client.from('gc_content_comments').select(
       'id,post_id,user_id,body,created_at,profiles!gc_content_comments_user_id_fkey(username,full_name,avatar_url)',
