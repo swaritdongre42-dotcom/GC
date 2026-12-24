@@ -871,6 +871,7 @@ class GCContentCard extends StatefulWidget {
 class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveClientMixin<GCContentCard> {
   late GCContentItem _item;
   bool _likeInProgress = false;
+  late bool _isPinned;
 
   @override
   bool get wantKeepAlive => _item.isReel;
@@ -880,6 +881,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
     // AutomaticKeepAliveClientMixin may read wantKeepAlive during super.initState.
     // Initialise _item first so that getter never touches an uninitialised late field.
     _item = widget.item;
+    _isPinned = widget.isPinned;
     super.initState();
   }
 
@@ -887,6 +889,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
   void didUpdateWidget(covariant GCContentCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.item.id != widget.item.id) _item = widget.item;
+    if (oldWidget.isPinned != widget.isPinned) _isPinned = widget.isPinned;
   }
 
   void _update({bool? liked, bool? bookmarked, int? likes, int? comments}) {
@@ -972,12 +975,12 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
           children: [
             ListTile(
               leading: Icon(
-                widget.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                _isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
                 color: _contentAccent,
               ),
-              title: Text(widget.isPinned ? 'Unpin from profile' : 'Pin to profile'),
+              title: Text(_isPinned ? 'Unpin from profile' : 'Pin to profile'),
               subtitle: const Text('Up to three posts or Reels can be pinned.'),
-              onTap: () => Navigator.of(sheetContext).pop(widget.isPinned ? 'unpin' : 'pin'),
+              onTap: () => Navigator.of(sheetContext).pop(_isPinned ? 'unpin' : 'pin'),
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF8A9A)),
@@ -1001,6 +1004,7 @@ class _GCContentCardState extends State<GCContentCard> with AutomaticKeepAliveCl
         await GCContentBackend.unpinProfilePost(_item.id);
       }
       if (!mounted) return;
+      setState(() => _isPinned = action == 'pin');
       widget.onProfilePinChanged?.call();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(action == 'pin' ? 'Post pinned to your profile.' : 'Post unpinned.')),
@@ -1255,11 +1259,11 @@ class _GCProfileContentState extends State<GCProfileContent> {
   }
 
   Future<({List<GCContentItem> items, Map<String, int> pinnedPositions})> _loadProfileContent() async {
-    final items = await GCContentBackend.fetchFeed(
+    final items = (await GCContentBackend.fetchFeed(
       contentType: 'all',
       profileId: widget.profileId,
       limit: 60,
-    );
+    )).toList();
     Map<String, int> pins = {};
     try {
       pins = await GCContentBackend.fetchProfilePinnedPostPositions(widget.profileId);
