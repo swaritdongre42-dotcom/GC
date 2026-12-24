@@ -108,7 +108,15 @@ class GCContentDraftStore {
       throw ArgumentError('Draft type must be a post or reel.');
     }
     final drafts = await loadAll();
-    final existing = id == null ? null : drafts.where((item) => item.id == id).firstOrNull;
+    GCContentDraft? existing;
+    if (id != null) {
+      for (final item in drafts) {
+        if (item.id == id) {
+          existing = item;
+          break;
+        }
+      }
+    }
     final draftId = id ?? _newId();
     final directory = await _directory();
     String? savedPath = existing?.mediaFilePath;
