@@ -137,6 +137,8 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
         fullName: widget.profile.fullName,
         bio: widget.profile.bio,
         avatarUrl: widget.profile.avatarUrl,
+        bannerUrl: widget.profile.bannerUrl,
+        bannerStyle: widget.profile.bannerStyle,
         createdAt: widget.profile.createdAt,
         updatedAt: widget.profile.updatedAt,
         isPrivate: value,
