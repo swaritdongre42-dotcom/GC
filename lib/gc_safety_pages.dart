@@ -10,6 +10,7 @@ Future<void> showGCReportDialog(
   BuildContext context, {
   String? targetUserId,
   String? postId,
+  String? storyId,
   required String title,
 }) async {
   final detailsController = TextEditingController();
@@ -91,6 +92,7 @@ Future<void> showGCReportDialog(
     await GCSafetyBackend.submitReport(
       targetUserId: targetUserId,
       postId: postId,
+      storyId: storyId,
       reason: result['reason'] ?? 'other',
       details: result['details'] ?? '',
     );
