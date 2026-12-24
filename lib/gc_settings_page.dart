@@ -4,6 +4,7 @@ import 'gc_backend.dart';
 import 'gc_profile.dart';
 import 'gc_social_backend.dart';
 import 'gc_content_pages.dart';
+import 'gc_content_notifications_backend.dart';
 
 class GCSettingsPage extends StatefulWidget {
   final GCProfile profile;
@@ -28,6 +29,12 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
   bool savingVisibility = false;
   bool loadingBlocks = true;
   List<String> blockedIds = const [];
+  bool loadingMuted = true;
+  List<String> mutedIds = const [];
+  bool loadingNotificationPreferences = true;
+  bool savingNotificationPreferences = false;
+  GCContentNotificationPreferences notificationPreferences =
+      const GCContentNotificationPreferences();
   String? errorText;
   bool signingOut = false;
   bool deletingAccount = false;
@@ -37,6 +44,8 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
     super.initState();
     isPrivate = widget.profile.isPrivate;
     _loadBlocked();
+    _loadMuted();
+    _loadNotificationPreferences();
   }
 
   Future<void> _loadBlocked() async {
@@ -47,6 +56,73 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() { loadingBlocks = false; errorText = 'Could not load blocked accounts: $e'; });
+    }
+  }
+
+  Future<void> _loadMuted() async {
+    try {
+      final ids = await GCSocialBackend.fetchMutedUserIds();
+      if (!mounted) return;
+      setState(() { mutedIds = ids; loadingMuted = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { loadingMuted = false; errorText = 'Could not load muted accounts: $e'; });
+    }
+  }
+
+  Future<void> _unmute(String id) async {
+    try {
+      await GCSocialBackend.unmuteUser(id);
+      if (!mounted) return;
+      setState(() => mutedIds = mutedIds.where((item) => item != id).toList());
+    } catch (e) {
+      if (mounted) setState(() => errorText = 'Could not unmute account: $e');
+    }
+  }
+
+  Future<void> _loadNotificationPreferences() async {
+    try {
+      final preferences = await GCContentNotificationsBackend.fetchPreferences();
+      if (!mounted) return;
+      setState(() {
+        notificationPreferences = preferences;
+        loadingNotificationPreferences = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingNotificationPreferences = false;
+        errorText = 'Could not load notification settings: $e';
+      });
+    }
+  }
+
+  Future<void> _updateNotificationPreferences({
+    bool? likesEnabled,
+    bool? commentsEnabled,
+  }) async {
+    if (savingNotificationPreferences) return;
+    final previous = notificationPreferences;
+    final next = GCContentNotificationPreferences(
+      likesEnabled: likesEnabled ?? previous.likesEnabled,
+      commentsEnabled: commentsEnabled ?? previous.commentsEnabled,
+    );
+    setState(() {
+      notificationPreferences = next;
+      savingNotificationPreferences = true;
+      errorText = null;
+    });
+    try {
+      await GCContentNotificationsBackend.savePreferences(next);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          notificationPreferences = previous;
+          errorText = 'Could not save notification preferences: $e';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => savingNotificationPreferences = false);
     }
   }
 
@@ -179,6 +255,75 @@ class _GCSettingsPageState extends State<GCSettingsPage> {
               ),
             ),
           ),
+          const SizedBox(height: 28),
+          const Text('NOTIFICATIONS', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Material(
+            color: const Color(0xFF171625),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: loadingNotificationPreferences
+                ? const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                : Column(children: [
+                    SwitchListTile(
+                      value: notificationPreferences.likesEnabled,
+                      onChanged: savingNotificationPreferences ? null : (value) =>
+                          _updateNotificationPreferences(likesEnabled: value),
+                      title: const Text('Post and reel likes'),
+                      subtitle: const Text('Get an in-app notification when someone likes your content.'),
+                      activeThumbColor: const Color(0xFFD8B4FE),
+                    ),
+                    const Divider(height: 1, color: Colors.white10),
+                    SwitchListTile(
+                      value: notificationPreferences.commentsEnabled,
+                      onChanged: savingNotificationPreferences ? null : (value) =>
+                          _updateNotificationPreferences(commentsEnabled: value),
+                      title: const Text('Post and reel comments'),
+                      subtitle: const Text('Get an in-app notification when someone comments on your content.'),
+                      activeThumbColor: const Color(0xFFD8B4FE),
+                    ),
+                  ]),
+          ),
+          if (savingNotificationPreferences)
+            const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+          const SizedBox(height: 28),
+          const Text('MUTED ACCOUNTS', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          if (loadingMuted)
+            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(strokeWidth: 2)))
+          else if (mutedIds.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(color: const Color(0xFF171625), borderRadius: BorderRadius.circular(16)),
+              child: const Text('You have not muted anyone.', style: TextStyle(color: Colors.white60)),
+            )
+          else
+            Material(
+              color: const Color(0xFF171625),
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                for (final id in mutedIds)
+                  FutureBuilder<GCProfile?>(
+                    future: GCBackend.fetchProfile(id),
+                    builder: (context, snapshot) {
+                      final person = snapshot.data;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage: person?.avatarUrl == null ? null : NetworkImage(person!.avatarUrl!),
+                          child: person?.avatarUrl == null ? const Icon(Icons.person_outline) : null,
+                        ),
+                        title: Text(person?.fullName ?? 'GC account'),
+                        subtitle: Text(person?.handle ?? ''),
+                        trailing: TextButton(onPressed: () => _unmute(id), child: const Text('Unmute')),
+                      );
+                    },
+                  ),
+              ]),
+            ),
           const SizedBox(height: 28),
           const Text('BLOCKED ACCOUNTS', style: TextStyle(color: Color(0xFFD8B4FE), fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
