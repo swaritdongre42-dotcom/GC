@@ -536,7 +536,16 @@ class GCContentFeed extends StatefulWidget {
   final String? profileId;
   final bool savedOnly;
   final bool isActive;
-  const GCContentFeed({super.key, required this.contentType, required this.currentUserId, this.profileId, this.savedOnly = false, this.isActive = true});
+  final bool followingOnly;
+  const GCContentFeed({
+    super.key,
+    required this.contentType,
+    required this.currentUserId,
+    this.profileId,
+    this.savedOnly = false,
+    this.isActive = true,
+    this.followingOnly = false,
+  });
   @override
   State<GCContentFeed> createState() => _GCContentFeedState();
 }
@@ -567,6 +576,13 @@ class _GCContentFeedState extends State<GCContentFeed> {
     if (oldWidget.isActive != widget.isActive && !widget.isActive) {
       _activeReelId = null;
     }
+    if (oldWidget.followingOnly != widget.followingOnly ||
+        oldWidget.contentType != widget.contentType ||
+        oldWidget.profileId != widget.profileId) {
+      _reelVisibility.clear();
+      _activeReelId = null;
+      unawaited(_load());
+    }
   }
 
   @override
@@ -578,9 +594,16 @@ class _GCContentFeedState extends State<GCContentFeed> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
+      final authorIds = widget.followingOnly
+          ? await GCSocialBackend.fetchFollowingUserIds()
+          : null;
       final rows = widget.savedOnly
           ? await GCContentBackend.fetchSavedPosts()
-          : await GCContentBackend.fetchFeed(contentType: widget.contentType, profileId: widget.profileId);
+          : await GCContentBackend.fetchFeed(
+              contentType: widget.contentType,
+              profileId: widget.profileId,
+              authorIds: authorIds,
+            );
       if (mounted) setState(() { _items = rows; _loading = false; });
     } catch (error) {
       if (mounted) setState(() { _error = error.toString(); _loading = false; });
