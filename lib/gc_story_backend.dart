@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'gc_social_backend.dart';
+
 class GCStoryItem {
   final String id;
   final String userId;
@@ -87,7 +89,13 @@ class GCStoryBackend {
         .limit(150);
     if (rows.isEmpty) return const [];
 
-    final ids = rows.map((row) => row['id'] as String).toList(growable: false);
+    final mutedIds = await GCSocialBackend.fetchMutedUserIds();
+    final visibleRows = mutedIds.isEmpty
+        ? rows
+        : rows.where((row) => !mutedIds.contains(row['user_id'] as String)).toList();
+    if (visibleRows.isEmpty) return const [];
+
+    final ids = visibleRows.map((row) => row['id'] as String).toList(growable: false);
     final viewRows = await _client
         .from('gc_story_views')
         .select('story_id,viewer_id')
@@ -101,7 +109,7 @@ class GCStoryBackend {
       if (row['viewer_id'] == _userId) viewed.add(storyId);
     }
 
-    return rows.map((row) {
+    return visibleRows.map((row) {
       final storyId = row['id'] as String;
       return GCStoryItem.fromMap(
         Map<String, dynamic>.from(row),
