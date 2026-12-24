@@ -251,6 +251,82 @@ class _StoryBubble extends StatelessWidget {
   }
 }
 
+class _GCStoryStroke {
+  final int color;
+  final double width;
+  final List<Offset> points;
+
+  const _GCStoryStroke({
+    required this.color,
+    required this.width,
+    required this.points,
+  });
+
+  _GCStoryStroke copyWith({List<Offset>? points}) => _GCStoryStroke(
+    color: color,
+    width: width,
+    points: points ?? this.points,
+  );
+
+  Map<String, dynamic> toOverlay() => {
+    'type': 'stroke',
+    'color': color,
+    'width': width,
+    'points': points.map((point) => {
+      'x': point.dx,
+      'y': point.dy,
+    }).toList(growable: false),
+  };
+
+  factory _GCStoryStroke.fromOverlay(Map<String, dynamic> map) {
+    final rawPoints = map['points'] as List<dynamic>? ?? const [];
+    final points = rawPoints.map((raw) {
+      final point = Map<String, dynamic>.from(raw as Map);
+      return Offset(
+        ((point['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0).toDouble(),
+        ((point['y'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0).toDouble(),
+      );
+    }).toList(growable: false);
+    return _GCStoryStroke(
+      color: (map['color'] as num?)?.toInt() ?? 0xFFFFFFFF,
+      width: (map['width'] as num?)?.toDouble() ?? .012,
+      points: points,
+    );
+  }
+}
+
+class _GCStoryStrokePainter extends CustomPainter {
+  final List<_GCStoryStroke> strokes;
+
+  const _GCStoryStrokePainter(this.strokes);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final stroke in strokes) {
+      if (stroke.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = Color(stroke.color)
+        ..strokeWidth = (stroke.width * size.width).clamp(1.5, 18).toDouble()
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
+      final first = Offset(stroke.points.first.dx * size.width, stroke.points.first.dy * size.height);
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(first, paint.strokeWidth / 2, paint..style = PaintingStyle.fill);
+        continue;
+      }
+      final path = Path()..moveTo(first.dx, first.dy);
+      for (final point in stroke.points.skip(1)) {
+        path.lineTo(point.dx * size.width, point.dy * size.height);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GCStoryStrokePainter oldDelegate) => true;
+}
+
 class GCStoryComposerPage extends StatefulWidget {
   final List<GCMediaSelection> media;
   const GCStoryComposerPage({super.key, required this.media});
@@ -265,8 +341,12 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
   final Map<int, List<String>> _stickers = {};
   final Map<int, Offset> _textPositions = {};
   final Map<int, List<Offset>> _stickerPositions = {};
+  final Map<int, List<_GCStoryStroke>> _strokes = {};
   int _index = 0;
   int _textColor = 0xFFFFFFFF;
+  int _brushColor = 0xFFFFFFFF;
+  double _brushWidth = .012;
+  bool _drawMode = false;
   bool _busy = false;
   int _uploadIndex = 0;
   String? _error;
@@ -324,6 +404,31 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
     position.dy.clamp(0.08, 0.92).toDouble(),
   );
 
+  Offset _normalizedDrawingPoint(Offset point, Size size) => Offset(
+    (point.dx / size.width).clamp(0.0, 1.0).toDouble(),
+    (point.dy / size.height).clamp(0.0, 1.0).toDouble(),
+  );
+
+  void _startStroke(DragStartDetails details, Size size) {
+    final strokes = List<_GCStoryStroke>.from(_strokes[_index] ?? const []);
+    strokes.add(_GCStoryStroke(
+      color: _brushColor,
+      width: _brushWidth,
+      points: [_normalizedDrawingPoint(details.localPosition, size)],
+    ));
+    setState(() => _strokes[_index] = strokes);
+  }
+
+  void _extendStroke(DragUpdateDetails details, Size size) {
+    final strokes = List<_GCStoryStroke>.from(_strokes[_index] ?? const []);
+    if (strokes.isEmpty) return;
+    final last = strokes.last;
+    strokes[strokes.length - 1] = last.copyWith(
+      points: [...last.points, _normalizedDrawingPoint(details.localPosition, size)],
+    );
+    setState(() => _strokes[_index] = strokes);
+  }
+
   Future<void> _publish() async {
     if (_busy) return;
     for (final item in widget.media) {
@@ -367,6 +472,8 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
             'y': position.dy,
           });
         }
+        final strokes = _strokes[i] ?? const <_GCStoryStroke>[];
+        overlays.addAll(strokes.map((stroke) => stroke.toOverlay()));
         final story = await GCStoryBackend.createStory(
           bytes: bytes,
           extension: cropped != null ? 'jpg' : media.extension,
@@ -426,6 +533,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                         final textPosition = _textPositions[_index] ?? const Offset(0.5, 0.76);
                         final stickers = _stickers[_index] ?? const <String>[];
                         final stickerPositions = _stickerPositions[_index] ?? const <Offset>[];
+                        final strokesForCurrent = _strokes[_index] ?? const <_GCStoryStroke>[];
                         return Stack(fit: StackFit.expand, children: [
                           _StoryDraftPreview(
                             key: ValueKey('story-draft-$_index'),
@@ -500,6 +608,25 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                                 ),
                               ),
                             ),
+                          if (strokesForCurrent.isNotEmpty)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _GCStoryStrokePainter(strokesForCurrent),
+                                ),
+                              ),
+                            ),
+                          if (_drawMode)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onPanStart: _busy ? null : (details) =>
+                                    _startStroke(details, constraints.biggest),
+                                onPanUpdate: _busy ? null : (details) =>
+                                    _extendStroke(details, constraints.biggest),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
                           if (_busy)
                             ColoredBox(
                               color: Colors.black54,
@@ -530,21 +657,82 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                     label: const Text('Crop 9:16'),
                   ),
                 const Spacer(),
-                const Text('Text colour', style: TextStyle(color: Colors.white54, fontSize: 11)),
-                const SizedBox(width: 8),
-                for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166])
-                  GestureDetector(
-                    onTap: _busy ? null : () => setState(() => _textColor = color),
-                    child: Container(
-                      width: 20, height: 20,
-                      margin: const EdgeInsets.only(left: 5),
-                      decoration: BoxDecoration(
-                        color: Color(color), shape: BoxShape.circle,
-                        border: Border.all(color: _textColor == color ? _storyPurple : Colors.white38, width: _textColor == color ? 3 : 1),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => setState(() => _drawMode = !_drawMode),
+                  icon: Icon(_drawMode ? Icons.done_rounded : Icons.draw_rounded, size: 17),
+                  label: Text(_drawMode ? 'Done' : 'Draw'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _drawMode ? _storyLilac : Colors.white70,
+                    side: BorderSide(color: _drawMode ? _storyLilac : Colors.white24),
+                  ),
+                ),
+              ]),
+              if (_drawMode) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Text('Brush', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                  const SizedBox(width: 8),
+                  for (final width in const [.007, .012, .02])
+                    GestureDetector(
+                      onTap: _busy ? null : () => setState(() => _brushWidth = width),
+                      child: Container(
+                        width: 28, height: 28,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(
+                          color: _brushWidth == width ? _storyPurple.withValues(alpha: .28) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: _brushWidth == width ? _storyLilac : Colors.white12),
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: 18, height: (width * 1000).clamp(3, 12).toDouble(),
+                            decoration: BoxDecoration(color: Color(_brushColor), shape: BoxShape.circle),
+                          ),
+                        ),
                       ),
                     ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: _busy || (_strokes[_index]?.isEmpty ?? true)
+                        ? null
+                        : () => setState(() => _strokes.remove(_index)),
+                    child: const Text('Clear'),
                   ),
-              ]),
+                ]),
+                const SizedBox(height: 6),
+                Row(children: [
+                  const Text('Ink', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                  const SizedBox(width: 10),
+                  for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166, 0xFF111111])
+                    GestureDetector(
+                      onTap: _busy ? null : () => setState(() => _brushColor = color),
+                      child: Container(
+                        width: 22, height: 22,
+                        margin: const EdgeInsets.only(right: 7),
+                        decoration: BoxDecoration(
+                          color: Color(color), shape: BoxShape.circle,
+                          border: Border.all(color: _brushColor == color ? _storyLilac : Colors.white38, width: _brushColor == color ? 3 : 1),
+                        ),
+                      ),
+                    ),
+                ]),
+              ] else
+                Row(children: [
+                  const Text('Text colour', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                  const SizedBox(width: 8),
+                  for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166])
+                    GestureDetector(
+                      onTap: _busy ? null : () => setState(() => _textColor = color),
+                      child: Container(
+                        width: 20, height: 20,
+                        margin: const EdgeInsets.only(left: 5),
+                        decoration: BoxDecoration(
+                          color: Color(color), shape: BoxShape.circle,
+                          border: Border.all(color: _textColor == color ? _storyPurple : Colors.white38, width: _textColor == color ? 3 : 1),
+                        ),
+                      ),
+                    ),
+                ]),
               const SizedBox(height: 10),
               TextField(
                 key: ValueKey('story-caption-$_index'),
@@ -584,7 +772,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
                 ),
               const SizedBox(height: 2),
-              const Text('Drag text and stickers to position them. Stories disappear after 24 hours, and only people allowed to view your profile can see them.',
+              const Text('Drag text and stickers to position them, or use Draw for freehand ink. Stories disappear after 24 hours, and only people allowed to view your profile can see them.',
                 style: TextStyle(color: Colors.white38, fontSize: 10.5)),
             ]),
           ),
