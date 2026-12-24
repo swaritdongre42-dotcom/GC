@@ -81,6 +81,10 @@ class _GCContentPageState extends State<GCContentPage> {
         top: 0,
         right: 8,
         child: Row(children: [
+          IconButton(tooltip: 'Search content', onPressed: () {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+              GCContentSearchPage(currentUserId: widget.currentUserId)));
+          }, icon: const Icon(Icons.search_rounded, color: Colors.white)),
           IconButton(tooltip: 'Settings', onPressed: () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => GCSettingsPage(
               profile: widget.profile,
@@ -530,6 +534,135 @@ class _GCComposeContentPageState extends State<GCComposeContentPage> {
   }
 }
 
+class GCContentSearchPage extends StatefulWidget {
+  final String currentUserId;
+  const GCContentSearchPage({super.key, required this.currentUserId});
+
+  @override
+  State<GCContentSearchPage> createState() => _GCContentSearchPageState();
+}
+
+class _GCContentSearchPageState extends State<GCContentSearchPage> {
+  final TextEditingController _controller = TextEditingController();
+  String _query = '';
+  String _contentType = 'all';
+  int _searchKey = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (value.length < 2) {
+      setState(() => _query = '');
+      return;
+    }
+    setState(() {
+      _query = value;
+      _searchKey++;
+    });
+    FocusScope.of(context).unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _contentBg,
+    appBar: AppBar(
+      backgroundColor: _contentBg,
+      title: const Text('Explore content'),
+    ),
+    body: Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                hintText: 'Search captions…',
+                prefixIcon: const Icon(Icons.search_rounded, color: _contentAccent),
+                filled: true,
+                fillColor: _contentSurface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(
+            onPressed: _submit,
+            style: IconButton.styleFrom(
+              backgroundColor: _contentPurple,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.arrow_forward_rounded),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: Row(children: [
+          for (final option in const [
+            ('all', 'All'),
+            ('post', 'Posts'),
+            ('reel', 'Reels'),
+          ])
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: TextButton(
+                  onPressed: _contentType == option.$1
+                      ? null
+                      : () => setState(() {
+                          _contentType = option.$1;
+                          if (_query.isNotEmpty) _searchKey++;
+                        }),
+                  style: TextButton.styleFrom(
+                    backgroundColor: _contentType == option.$1
+                        ? _contentPurple.withValues(alpha: .28)
+                        : _contentSurface,
+                    foregroundColor: _contentType == option.$1 ? _contentAccent : Colors.white60,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                  ),
+                  child: Text(option.$2, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
+        ]),
+      ),
+      Expanded(
+        child: _query.length < 2
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.explore_outlined, color: _contentAccent, size: 48),
+                    SizedBox(height: 12),
+                    Text('Find posts and Reels', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 6),
+                    Text('Search captions using at least two characters.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+                  ]),
+                ),
+              )
+            : GCContentFeed(
+                key: ValueKey('content-search-$_searchKey'),
+                contentType: _contentType,
+                currentUserId: widget.currentUserId,
+                searchQuery: _query,
+              ),
+      ),
+    ]),
+  );
+}
+
 class GCContentFeed extends StatefulWidget {
   final String contentType;
   final String currentUserId;
@@ -537,6 +670,7 @@ class GCContentFeed extends StatefulWidget {
   final bool savedOnly;
   final bool isActive;
   final bool followingOnly;
+  final String? searchQuery;
   const GCContentFeed({
     super.key,
     required this.contentType,
@@ -545,6 +679,7 @@ class GCContentFeed extends StatefulWidget {
     this.savedOnly = false,
     this.isActive = true,
     this.followingOnly = false,
+    this.searchQuery,
   });
   @override
   State<GCContentFeed> createState() => _GCContentFeedState();
@@ -578,7 +713,8 @@ class _GCContentFeedState extends State<GCContentFeed> {
     }
     if (oldWidget.followingOnly != widget.followingOnly ||
         oldWidget.contentType != widget.contentType ||
-        oldWidget.profileId != widget.profileId) {
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.searchQuery != widget.searchQuery) {
       _reelVisibility.clear();
       _activeReelId = null;
       unawaited(_load());
@@ -603,6 +739,7 @@ class _GCContentFeedState extends State<GCContentFeed> {
               contentType: widget.contentType,
               profileId: widget.profileId,
               authorIds: authorIds,
+              searchQuery: widget.searchQuery,
             );
       if (mounted) setState(() { _items = rows; _loading = false; });
     } catch (error) {
