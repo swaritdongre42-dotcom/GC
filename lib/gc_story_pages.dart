@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import 'gc_image_editor.dart';
 import 'gc_media_picker.dart';
+import 'gc_profile.dart';
 import 'gc_story_backend.dart';
 import 'gc_safety_pages.dart';
 import 'gc_social_backend.dart';
@@ -21,6 +22,7 @@ class GCStoryGroup {
   final String fullName;
   final String? avatarUrl;
   final List<GCStoryItem> stories;
+  final String? title;
 
   const GCStoryGroup({
     required this.userId,
@@ -28,6 +30,7 @@ class GCStoryGroup {
     required this.fullName,
     required this.avatarUrl,
     required this.stories,
+    this.title,
   });
 
   bool get hasUnseen => stories.any((story) => !story.viewedByMe);
@@ -249,6 +252,415 @@ class _StoryBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class GCStoryHighlightsStrip extends StatefulWidget {
+  final GCProfile profile;
+  final String currentUserId;
+
+  const GCStoryHighlightsStrip({
+    super.key,
+    required this.profile,
+    required this.currentUserId,
+  });
+
+  @override
+  State<GCStoryHighlightsStrip> createState() => _GCStoryHighlightsStripState();
+}
+
+class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
+  List<GCStoryHighlight> _highlights = const [];
+  bool _loading = true;
+  String? _error;
+
+  bool get _canManage => widget.profile.id == widget.currentUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await GCStoryBackend.fetchHighlights(widget.profile.id);
+      if (!mounted) return;
+      setState(() {
+        _highlights = rows;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  Future<void> _create() async {
+    try {
+      final archive = await GCStoryBackend.fetchOwnStoryArchive();
+      if (!mounted) return;
+      if (archive.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Your Story archive is empty. Share a Story first.')),
+        );
+        return;
+      }
+      final created = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => GCStoryHighlightEditorPage(archive: archive)),
+      );
+      if (created == true && mounted) await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open your Story archive: $error')),
+      );
+    }
+  }
+
+  Future<void> _open(GCStoryHighlight highlight) async {
+    if (highlight.stories.isEmpty) return;
+    final first = highlight.stories.first;
+    final group = GCStoryGroup(
+      userId: widget.profile.id,
+      username: widget.profile.username,
+      fullName: widget.profile.fullName,
+      avatarUrl: widget.profile.avatarUrl,
+      stories: highlight.stories,
+      title: highlight.title,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => GCStoryViewerPage(
+        groups: [group],
+        initialGroupIndex: 0,
+        initialStoryIndex: 0,
+        currentUserId: widget.currentUserId,
+      )),
+    );
+    if (mounted && _canManage) await _load();
+  }
+
+  Future<void> _delete(GCStoryHighlight highlight) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _storySurface,
+        title: const Text('Delete this Highlight?'),
+        content: const Text('The Highlight will be removed from your profile. Its original Stories remain in your archive until you delete them or they are cleaned up.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete', style: TextStyle(color: Color(0xFFFF8A9A))),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await GCStoryBackend.deleteHighlight(highlight.id);
+      if (mounted) setState(() => _highlights = _highlights.where((item) => item.id != highlight.id).toList());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete Highlight: $error')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_canManage && !_loading && _highlights.isEmpty) return const SizedBox.shrink();
+    if (_loading && !_canManage && _highlights.isEmpty) return const SizedBox(height: 8);
+    return SizedBox(
+      height: 112,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
+          child: Row(children: [
+            const Text('Highlights', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            if (_error != null)
+              IconButton(
+                tooltip: 'Refresh Highlights',
+                visualDensity: VisualDensity.compact,
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded, size: 17, color: _storyLilac),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              if (_canManage)
+                SizedBox(
+                  width: 74,
+                  child: GestureDetector(
+                    onTap: _loading ? null : _create,
+                    child: Column(children: [
+                      Container(
+                        width: 62,
+                        height: 62,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _storySurface,
+                          border: Border.all(color: _storyLilac.withValues(alpha: .65), width: 1.5),
+                        ),
+                        child: const Icon(Icons.add_rounded, color: _storyLilac, size: 27),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text('New', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                    ]),
+                  ),
+                ),
+              for (final highlight in _highlights)
+                SizedBox(
+                  width: 78,
+                  child: GestureDetector(
+                    onTap: () => _open(highlight),
+                    onLongPress: _canManage ? () => _delete(highlight) : null,
+                    child: Column(children: [
+                      _GCStoryHighlightCover(highlight: highlight),
+                      const SizedBox(height: 5),
+                      Text(highlight.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _GCStoryHighlightCover extends StatefulWidget {
+  final GCStoryHighlight highlight;
+  const _GCStoryHighlightCover({required this.highlight});
+
+  @override
+  State<_GCStoryHighlightCover> createState() => _GCStoryHighlightCoverState();
+}
+
+class _GCStoryHighlightCoverState extends State<_GCStoryHighlightCover> {
+  Future<String>? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUrl();
+  }
+
+  @override
+  void didUpdateWidget(covariant _GCStoryHighlightCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.highlight.coverStoryId != widget.highlight.coverStoryId) _loadUrl();
+  }
+
+  void _loadUrl() {
+    final coverId = widget.highlight.coverStoryId;
+    final cover = widget.highlight.stories.where((story) => story.id == coverId);
+    if (cover.isEmpty) {
+      _url = null;
+      return;
+    }
+    _url = GCStoryBackend.createMediaUrl(cover.first.mediaPath);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 62,
+      height: 62,
+      padding: const EdgeInsets.all(2.5),
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(colors: [Color(0xFF9B70E8), Color(0xFF4A315D)]),
+      ),
+      child: ClipOval(
+        child: Container(
+          color: _storySurface,
+          child: _url == null
+              ? const Icon(Icons.auto_awesome_rounded, color: _storyLilac)
+              : FutureBuilder<String>(
+                  future: _url,
+                  builder: (context, snapshot) => snapshot.hasData
+                      ? Image.network(snapshot.data!, fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(Icons.auto_awesome_rounded, color: _storyLilac))
+                      : const Icon(Icons.auto_awesome_rounded, color: _storyLilac),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class GCStoryHighlightEditorPage extends StatefulWidget {
+  final List<GCStoryItem> archive;
+  const GCStoryHighlightEditorPage({super.key, required this.archive});
+
+  @override
+  State<GCStoryHighlightEditorPage> createState() => _GCStoryHighlightEditorPageState();
+}
+
+class _GCStoryHighlightEditorPageState extends State<GCStoryHighlightEditorPage> {
+  final TextEditingController _title = TextEditingController();
+  final Set<String> _selected = {};
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  void _toggle(GCStoryItem story) {
+    setState(() {
+      if (_selected.contains(story.id)) {
+        _selected.remove(story.id);
+      } else if (_selected.length < 20) {
+        _selected.add(story.id);
+      } else {
+        _error = 'A Highlight can contain up to 20 Stories.';
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _title.text.trim();
+    if (title.isEmpty || title.length > 24) {
+      setState(() => _error = 'Choose a name between 1 and 24 characters.');
+      return;
+    }
+    if (_selected.isEmpty) {
+      setState(() => _error = 'Choose at least one Story.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      await GCStoryBackend.createHighlight(
+        title: title,
+        storyIds: _selected.toList(growable: false),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not create Highlight: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _storyBackground,
+    appBar: AppBar(
+      backgroundColor: _storyBackground,
+      title: const Text('New Highlight'),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Create', style: TextStyle(color: _storyLilac, fontWeight: FontWeight.w800)),
+        ),
+      ],
+    ),
+    body: Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(14),
+        child: TextField(
+          controller: _title,
+          enabled: !_saving,
+          maxLength: 24,
+          decoration: InputDecoration(
+            labelText: 'Highlight name',
+            hintText: 'Travel, Moments, Friends…',
+            filled: true,
+            fillColor: _storySurface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: [
+          const Text('Choose Stories', style: TextStyle(fontWeight: FontWeight.w800)),
+          const Spacer(),
+          Text('\${_selected.length}/20', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        ]),
+      ),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
+        ),
+      const SizedBox(height: 8),
+      Expanded(
+        child: GridView.builder(
+          padding: const EdgeInsets.all(3),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 3,
+            mainAxisSpacing: 3,
+            childAspectRatio: .78,
+          ),
+          itemCount: widget.archive.length,
+          itemBuilder: (context, index) {
+            final story = widget.archive[index];
+            final selected = _selected.contains(story.id);
+            return GestureDetector(
+              onTap: _saving ? null : () => _toggle(story),
+              child: Stack(fit: StackFit.expand, children: [
+                FutureBuilder<String>(
+                  future: GCStoryBackend.createMediaUrl(story.mediaPath),
+                  builder: (context, snapshot) => snapshot.hasData
+                      ? Image.network(snapshot.data!, fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const ColoredBox(color: _storySurface))
+                      : const ColoredBox(color: _storySurface),
+                ),
+                if (story.isVideo)
+                  const Positioned(left: 6, bottom: 6, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18)),
+                if (selected) const ColoredBox(color: Color(0x553F1A70)),
+                Positioned(
+                  right: 7,
+                  top: 7,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected ? _storyPurple : Colors.black45,
+                      border: Border.all(color: Colors.white, width: 1.2),
+                    ),
+                    child: selected
+                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
+                        : null,
+                  ),
+                ),
+                Positioned(
+                  left: 6,
+                  right: 6,
+                  bottom: 6,
+                  child: Text(
+                    story.createdAt.toLocal().toString().substring(0, 10),
+                    style: const TextStyle(color: Colors.white, fontSize: 10, shadows: [Shadow(color: Colors.black, blurRadius: 4)]),
+                  ),
+                ),
+              ]),
+            );
+          },
+        ),
+      ),
+    ]),
+  );
 }
 
 class _GCStoryStroke {
