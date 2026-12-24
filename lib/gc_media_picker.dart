@@ -157,12 +157,6 @@ class _GCMediaPickerPageState extends State<GCMediaPickerPage> {
     }
   }
 
-  Future<void> _changeKind(GCMediaPickerKind kind) async {
-    if (kind == widget.kind) return;
-    // The picker route's kind is fixed by its caller. Avoid changing the
-    // meaning of the result while a caller expects only images or only video.
-  }
-
   void _toggle(AssetEntity asset) {
     setState(() {
       if (_selected.any((item) => item.id == asset.id)) {
