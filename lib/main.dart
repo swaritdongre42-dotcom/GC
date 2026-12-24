@@ -15,6 +15,7 @@ import 'gc_content_notifications_backend.dart';
 import 'gc_image_editor.dart';
 import 'gc_media_picker.dart';
 import 'gc_story_pages.dart';
+import 'gc_safety_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -2857,6 +2858,7 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
   GCProfile? profile;
   bool loading = true;
   bool canViewPrivateContent = true;
+  bool mutedByMe = false;
   String? errorText;
 
   @override
@@ -2901,6 +2903,37 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
     }
   }
 
+  Future<void> _toggleMuteProfile(GCProfile value) async {
+    final wasMuted = mutedByMe;
+    try {
+      if (wasMuted) {
+        await GCSocialBackend.unmuteUser(value.id);
+      } else {
+        await GCSocialBackend.muteUser(value.id);
+      }
+      if (!mounted) return;
+      setState(() => mutedByMe = !wasMuted);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(wasMuted
+            ? '${value.fullName} is no longer muted.'
+            : '${value.fullName} has been muted. Their posts and Stories will be hidden from your feeds.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update mute settings: $error')),
+      );
+    }
+  }
+
+  Future<void> _reportProfile(GCProfile value) async {
+    await showGCReportDialog(
+      context,
+      targetUserId: value.id,
+      title: 'Report account',
+    );
+  }
+
   Future<void> loadProfile() async {
     try {
       final loaded = await GCBackend.fetchPublicProfile(widget.username);
@@ -2912,10 +2945,17 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
           canView = false;
         }
       }
+      var nextMutedByMe = false;
+      if (loaded != null && loaded.id != GCBackend.currentUser?.id) {
+        try {
+          nextMutedByMe = await GCSocialBackend.isMutedByMe(loaded.id);
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         profile = loaded;
         canViewPrivateContent = canView;
+        mutedByMe = nextMutedByMe;
         loading = false;
       });
     } on GCException catch (error) {
@@ -2940,10 +2980,32 @@ class _PublicProfilePageState extends State<PublicProfilePage> {
               tooltip: 'Profile options',
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (value) {
-                if (value == 'block') _confirmBlockProfile(profile!);
+                final person = profile!;
+                if (value == 'block') _confirmBlockProfile(person);
+                if (value == 'report') _reportProfile(person);
+                if (value == 'mute' || value == 'unmute') _toggleMuteProfile(person);
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem<String>(
+                  value: mutedByMe ? 'unmute' : 'mute',
+                  child: Row(
+                    children: [
+                      Icon(mutedByMe ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+                        color: const Color(0xFFD8B4FE), size: 19),
+                      const SizedBox(width: 10),
+                      Text(mutedByMe ? 'Unmute account' : 'Mute account'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'report',
+                  child: Row(children: [
+                    Icon(Icons.flag_outlined, color: Color(0xFFFFC46B), size: 19),
+                    SizedBox(width: 10),
+                    Text('Report account'),
+                  ]),
+                ),
+                const PopupMenuItem<String>(
                   value: 'block',
                   child: Row(
                     children: [
