@@ -1333,6 +1333,23 @@ class _GCConversationPageState extends State<GCConversationPage> {
       ),
       body: Column(
         children: [
+          if (pinnedMessageIds.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Material(
+                color: _incomingColor,
+                borderRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.push_pin_rounded, color: _accentColor, size: 19),
+                  title: Text('Pinned messages · ${pinnedMessageIds.length}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Open this chat’s pinned messages', style: TextStyle(color: Colors.white54, fontSize: 10)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                  onTap: _showPinnedMessages,
+                ),
+              ),
+            ),
           Expanded(
             child: StreamBuilder<List<Map<String, dynamic>>>(
               stream: messages,
@@ -1344,6 +1361,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   return const Center(child: CircularProgressIndicator(color: Color(0xFFD8B4FE)));
                 }
                 final rows = snapshot.data!;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _syncMessageReactions(rows);
+                });
+                final rowsById = <String, Map<String, dynamic>>{
+                  for (final row in rows) row['id'] as String: row,
+                };
                 if (rows.isEmpty) {
                   return Container(
                     decoration: BoxDecoration(
@@ -1376,9 +1399,20 @@ class _GCConversationPageState extends State<GCConversationPage> {
                   reverse: true,
                   itemCount: displayRows.length,
                   itemBuilder: (context, index) {
-                    final message = GCMessage.fromMap(displayRows[index]);
+                    final messageRow = displayRows[index];
+                    final message = GCMessage.fromMap(messageRow);
                     final mine = message.senderId == currentId;
                     final selected = selectedMessageId == message.id;
+                    final replyRow = message.replyToId == null ? null : rowsById[message.replyToId];
+                    final replyType = replyRow?['message_type'] as String? ?? 'text';
+                    final replyPreview = switch (replyType) {
+                      'image' => 'Photo',
+                      'video' => 'Video',
+                      'gif' => 'GIF',
+                      _ => replyRow?['body'] as String? ?? 'Message',
+                    };
+                    final reactions = messageReactionCounts[message.id] ?? const <String, int>{};
+                    final isPinned = pinnedMessageIds.contains(message.id);
                     return GestureDetector(
                       key: ValueKey(message.id),
                       onTap: () => setState(() {
@@ -1411,6 +1445,21 @@ class _GCConversationPageState extends State<GCConversationPage> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                             children: [
+                              if (replyRow != null)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: .18),
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border(left: BorderSide(color: _accentColor, width: 3)),
+                                  ),
+                                  child: Text(replyPreview,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                ),
                               if (message.isMedia)
                                 _GCMediaMessage(message: message)
                               else
@@ -1418,35 +1467,88 @@ class _GCConversationPageState extends State<GCConversationPage> {
                                   message.body ?? '',
                                   style: const TextStyle(color: Colors.white, height: 1.4),
                                 ),
-                              const SizedBox(height: 5),
-                              Text(
-                                _messageTime(message.createdAt),
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .58),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
+                              if (reactions.isNotEmpty) ...[
+                                const SizedBox(height: 7),
+                                Wrap(
+                                  spacing: 5,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final entry in reactions.entries)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: .2),
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: myMessageReactions[message.id] == entry.key
+                                                ? _accentColor
+                                                : Colors.white12,
+                                          ),
+                                        ),
+                                        child: Text('${entry.key} ${entry.value}',
+                                          style: const TextStyle(fontSize: 11, color: Colors.white)),
+                                      ),
+                                  ],
                                 ),
-                              ),
-                              if (selected && mine)
-                                TextButton(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFFFF9BAA),
-                                    padding: const EdgeInsets.only(top: 4),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ],
+                              const SizedBox(height: 5),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                if (isPinned)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Icon(Icons.push_pin_rounded, size: 11, color: _accentColor),
                                   ),
-                                  onPressed: sending ? null : () async {
-                                    setState(() { sending = true; errorText = null; });
-                                    try {
-                                      await GCSocialBackend.unsendMessage(message.id);
-                                      if (mounted) setState(() => selectedMessageId = null);
-                                    } catch (e) {
-                                      if (mounted) setState(() => errorText = 'Could not unsend message: $e');
-                                    } finally {
-                                      if (mounted) setState(() => sending = false);
-                                    }
-                                  },
-                                  child: const Text('Unsend'),
+                                Text(
+                                  _messageTime(message.createdAt),
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: .58),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ]),
+                              if (selected)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Wrap(
+                                    spacing: 2,
+                                    runSpacing: 0,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      for (final emoji in const ['❤️', '😂', '😮', '😢', '👍', '🙏'])
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.all(3),
+                                          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                          onPressed: savingMessageAction ? null : () => _toggleReaction(message, emoji),
+                                          icon: Text(emoji, style: const TextStyle(fontSize: 16)),
+                                        ),
+                                      TextButton(
+                                        onPressed: () => _replyToMessage(message),
+                                        child: const Text('Reply'),
+                                      ),
+                                      TextButton(
+                                        onPressed: savingMessageAction ? null : () => _togglePin(message),
+                                        child: Text(isPinned ? 'Unpin' : 'Pin'),
+                                      ),
+                                      if (mine)
+                                        TextButton(
+                                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF9BAA)),
+                                          onPressed: sending ? null : () async {
+                                            setState(() { sending = true; errorText = null; });
+                                            try {
+                                              await GCSocialBackend.unsendMessage(message.id);
+                                              if (mounted) setState(() => selectedMessageId = null);
+                                            } catch (e) {
+                                              if (mounted) setState(() => errorText = 'Could not unsend message: $e');
+                                            } finally {
+                                              if (mounted) setState(() => sending = false);
+                                            }
+                                          },
+                                          child: const Text('Unsend'),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                             ],
                           ),
