@@ -261,6 +261,8 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
   late final List<TextEditingController> _captions;
   final Map<int, Uint8List> _croppedImages = {};
   final Map<int, List<String>> _stickers = {};
+  final Map<int, Offset> _textPositions = {};
+  final Map<int, List<Offset>> _stickerPositions = {};
   int _index = 0;
   int _textColor = 0xFFFFFFFF;
   bool _busy = false;
@@ -303,8 +305,22 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
   }
 
   void _addSticker(String value) {
-    setState(() => _stickers.putIfAbsent(_index, () => <String>[]).add(value));
+    setState(() {
+      final stickers = _stickers.putIfAbsent(_index, () => <String>[]);
+      final positions = _stickerPositions.putIfAbsent(_index, () => <Offset>[]);
+      stickers.add(value);
+      final index = stickers.length - 1;
+      positions.add(Offset(
+        (0.28 + (index % 3) * 0.22).clamp(0.12, 0.88).toDouble(),
+        (0.30 + (index ~/ 3) * 0.13).clamp(0.10, 0.88).toDouble(),
+      ));
+    });
   }
+
+  Offset _clampStoryPosition(Offset position) => Offset(
+    position.dx.clamp(0.06, 0.94).toDouble(),
+    position.dy.clamp(0.08, 0.92).toDouble(),
+  );
 
   Future<void> _publish() async {
     if (_busy) return;
@@ -327,15 +343,26 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
         final caption = _captions[i].text.trim();
         final overlays = <Map<String, dynamic>>[];
         if (caption.isNotEmpty) {
-          overlays.add({'type': 'text', 'text': caption, 'color': _textColor, 'x': 0.5, 'y': 0.76});
+          final position = _textPositions[i] ?? const Offset(0.5, 0.76);
+          overlays.add({
+            'type': 'text',
+            'text': caption,
+            'color': _textColor,
+            'x': position.dx,
+            'y': position.dy,
+          });
         }
         final stickers = _stickers[i] ?? const <String>[];
+        final positions = _stickerPositions[i] ?? const <Offset>[];
         for (var stickerIndex = 0; stickerIndex < stickers.length; stickerIndex++) {
+          final position = stickerIndex < positions.length
+              ? positions[stickerIndex]
+              : const Offset(0.5, 0.35);
           overlays.add({
             'type': 'emoji',
             'text': stickers[stickerIndex],
-            'x': (0.28 + (stickerIndex % 3) * 0.22).clamp(0.0, 1.0),
-            'y': 0.28 + (stickerIndex ~/ 3) * 0.12,
+            'x': position.dx,
+            'y': position.dy,
           });
         }
         final story = await GCStoryBackend.createStory(
@@ -392,51 +419,99 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   aspectRatio: 9 / 16,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(22),
-                    child: Stack(fit: StackFit.expand, children: [
-                      _StoryDraftPreview(
-                        key: ValueKey('story-draft-$_index'),
-                        media: _current,
-                        croppedImage: _croppedImages[_index],
-                      ),
-                      if (_caption.text.trim().isNotEmpty)
-                        Positioned(
-                          left: 16, right: 16, bottom: 35,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: .28),
-                              borderRadius: BorderRadius.circular(12),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textPosition = _textPositions[_index] ?? const Offset(0.5, 0.76);
+                        final stickers = _stickers[_index] ?? const <String>[];
+                        final stickerPositions = _stickerPositions[_index] ?? const <Offset>[];
+                        return Stack(fit: StackFit.expand, children: [
+                          _StoryDraftPreview(
+                            key: ValueKey('story-draft-$_index'),
+                            media: _current,
+                            croppedImage: _croppedImages[_index],
+                          ),
+                          if (_caption.text.trim().isNotEmpty)
+                            Positioned(
+                              left: constraints.maxWidth * textPosition.dx,
+                              top: constraints.maxHeight * textPosition.dy,
+                              child: FractionalTranslation(
+                                translation: const Offset(-0.5, -0.5),
+                                child: GestureDetector(
+                                  onPanUpdate: _busy ? null : (details) {
+                                    setState(() {
+                                      _textPositions[_index] = _clampStoryPosition(
+                                        Offset(
+                                          textPosition.dx + details.delta.dx / constraints.maxWidth,
+                                          textPosition.dy + details.delta.dy / constraints.maxHeight,
+                                        ),
+                                      );
+                                    });
+                                  },
+                                  child: Container(
+                                    constraints: BoxConstraints(maxWidth: constraints.maxWidth - 32),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: .34),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.white24),
+                                    ),
+                                    child: Text(_caption.text,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: Color(_textColor), fontSize: 19, fontWeight: FontWeight.w800,
+                                        shadows: const [Shadow(color: Colors.black87, blurRadius: 7)])),
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: Text(_caption.text,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Color(_textColor), fontSize: 19, fontWeight: FontWeight.w800,
-                                shadows: const [Shadow(color: Colors.black87, blurRadius: 7)])),
-                          ),
-                        ),
-                      if ((_stickers[_index] ?? const []).isNotEmpty)
-                        Positioned(
-                          top: 28, left: 20, right: 20,
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 12, runSpacing: 6,
-                            children: [
-                              for (final sticker in _stickers[_index]!)
-                                Text(sticker, style: const TextStyle(fontSize: 33)),
-                            ],
-                          ),
-                        ),
-                      if (_busy)
-                        ColoredBox(
-                          color: Colors.black54,
-                          child: Center(
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              const CircularProgressIndicator(color: _storyLilac),
-                              const SizedBox(height: 12),
-                              Text('Sharing ${_uploadIndex + 1} of ${widget.media.length}'),
-                            ]),
-                          ),
-                        ),
-                    ]),
+                          for (var stickerIndex = 0; stickerIndex < stickers.length; stickerIndex++)
+                            Positioned(
+                              left: constraints.maxWidth * (stickerIndex < stickerPositions.length
+                                  ? stickerPositions[stickerIndex].dx : 0.5),
+                              top: constraints.maxHeight * (stickerIndex < stickerPositions.length
+                                  ? stickerPositions[stickerIndex].dy : 0.35),
+                              child: FractionalTranslation(
+                                translation: const Offset(-0.5, -0.5),
+                                child: GestureDetector(
+                                  onPanUpdate: _busy ? null : (details) {
+                                    setState(() {
+                                      final next = [...(_stickerPositions[_index] ?? const <Offset>[])];
+                                      while (next.length < stickers.length) {
+                                        next.add(const Offset(0.5, 0.35));
+                                      }
+                                      final current = next[stickerIndex];
+                                      next[stickerIndex] = _clampStoryPosition(Offset(
+                                        current.dx + details.delta.dx / constraints.maxWidth,
+                                        current.dy + details.delta.dy / constraints.maxHeight,
+                                      ));
+                                      _stickerPositions[_index] = next;
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black26,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.white24),
+                                    ),
+                                    child: Text(stickers[stickerIndex], style: const TextStyle(fontSize: 33)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_busy)
+                            ColoredBox(
+                              color: Colors.black54,
+                              child: Center(
+                                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                  const CircularProgressIndicator(color: _storyLilac),
+                                  const SizedBox(height: 12),
+                                  Text('Sharing ${_uploadIndex + 1} of ${widget.media.length}'),
+                                ]),
+                              ),
+                            ),
+                        ]);
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -507,7 +582,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
                 ),
               const SizedBox(height: 2),
-              const Text('Stories disappear after 24 hours. Only people allowed to view your profile can see them.',
+              const Text('Drag text and stickers to position them. Stories disappear after 24 hours, and only people allowed to view your profile can see them.',
                 style: TextStyle(color: Colors.white38, fontSize: 10.5)),
             ]),
           ),
