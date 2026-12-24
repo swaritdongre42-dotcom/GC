@@ -439,6 +439,85 @@ class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
   }
 }
 
+class _GCStoryArchiveTile extends StatefulWidget {
+  final GCStoryItem story;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _GCStoryArchiveTile({
+    required this.story,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_GCStoryArchiveTile> createState() => _GCStoryArchiveTileState();
+}
+
+class _GCStoryArchiveTileState extends State<_GCStoryArchiveTile> {
+  late Future<String> _mediaUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _mediaUrl = GCStoryBackend.createMediaUrl(widget.story.mediaPath);
+  }
+
+  @override
+  void didUpdateWidget(covariant _GCStoryArchiveTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.story.mediaPath != widget.story.mediaPath) {
+      _mediaUrl = GCStoryBackend.createMediaUrl(widget.story.mediaPath);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final story = widget.story;
+    final selected = widget.selected;
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: Stack(fit: StackFit.expand, children: [
+        FutureBuilder<String>(
+          future: _mediaUrl,
+          builder: (context, snapshot) => snapshot.hasData
+              ? Image.network(snapshot.data!, fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const ColoredBox(color: _storySurface))
+              : const ColoredBox(color: _storySurface),
+        ),
+        if (story.isVideo)
+          const Positioned(left: 6, bottom: 6, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18)),
+        if (selected) const ColoredBox(color: Color(0x553F1A70)),
+        Positioned(
+          right: 7,
+          top: 7,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? _storyPurple : Colors.black45,
+              border: Border.all(color: Colors.white, width: 1.2),
+            ),
+            child: selected
+                ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
+                : null,
+          ),
+        ),
+        Positioned(
+          left: 6,
+          right: 6,
+          bottom: 6,
+          child: Text(
+            story.createdAt.toLocal().toString().substring(0, 10),
+            style: const TextStyle(color: Colors.white, fontSize: 10, shadows: [Shadow(color: Colors.black, blurRadius: 4)]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 class _GCStoryHighlightCover extends StatefulWidget {
   final GCStoryHighlight highlight;
   const _GCStoryHighlightCover({required this.highlight});
@@ -615,45 +694,10 @@ class _GCStoryHighlightEditorPageState extends State<GCStoryHighlightEditorPage>
           itemBuilder: (context, index) {
             final story = widget.archive[index];
             final selected = _selected.contains(story.id);
-            return GestureDetector(
+            return _GCStoryArchiveTile(
+              story: story,
+              selected: selected,
               onTap: _saving ? null : () => _toggle(story),
-              child: Stack(fit: StackFit.expand, children: [
-                FutureBuilder<String>(
-                  future: GCStoryBackend.createMediaUrl(story.mediaPath),
-                  builder: (context, snapshot) => snapshot.hasData
-                      ? Image.network(snapshot.data!, fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const ColoredBox(color: _storySurface))
-                      : const ColoredBox(color: _storySurface),
-                ),
-                if (story.isVideo)
-                  const Positioned(left: 6, bottom: 6, child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18)),
-                if (selected) const ColoredBox(color: Color(0x553F1A70)),
-                Positioned(
-                  right: 7,
-                  top: 7,
-                  child: Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected ? _storyPurple : Colors.black45,
-                      border: Border.all(color: Colors.white, width: 1.2),
-                    ),
-                    child: selected
-                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
-                        : null,
-                  ),
-                ),
-                Positioned(
-                  left: 6,
-                  right: 6,
-                  bottom: 6,
-                  child: Text(
-                    story.createdAt.toLocal().toString().substring(0, 10),
-                    style: const TextStyle(color: Colors.white, fontSize: 10, shadows: [Shadow(color: Colors.black, blurRadius: 4)]),
-                  ),
-                ),
-              ]),
             );
           },
         ),
