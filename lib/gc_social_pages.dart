@@ -878,7 +878,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
 
   void _syncMessageReactions(List<Map<String, dynamic>> rows) {
     final signature = rows.map((row) =>
-      '\${row['id']}:\${row['reaction_revision'] ?? 0}'
+      '${row['id']}:${row['reaction_revision'] ?? 0}'
     ).join('|');
     if (signature == _reactionSignature) return;
     _reactionSignature = signature;
