@@ -956,9 +956,12 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
               left: (constraints.maxWidth * ((overlay['x'] as num?)?.toDouble() ?? .5)).clamp(0.0, constraints.maxWidth - 20).toDouble(),
               top: (constraints.maxHeight * ((overlay['y'] as num?)?.toDouble() ?? .7)).clamp(0.0, constraints.maxHeight - 40).toDouble(),
               child: overlay['type'] == 'emoji'
-                  ? Text(overlay['text'] as String? ?? '✨', style: const TextStyle(fontSize: 36))
+                  ? FractionalTranslation(
+                      translation: const Offset(-0.5, -0.5),
+                      child: Text(overlay['text'] as String? ?? '✨', style: const TextStyle(fontSize: 36)),
+                    )
                   : FractionalTranslation(
-                      translation: const Offset(-0.5, 0),
+                      translation: const Offset(-0.5, -0.5),
                       child: Container(
                         constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
