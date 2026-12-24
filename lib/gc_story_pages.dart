@@ -1,0 +1,895 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+import 'gc_image_editor.dart';
+import 'gc_media_picker.dart';
+import 'gc_story_backend.dart';
+
+const _storyBackground = Color(0xFF080811);
+const _storySurface = Color(0xFF171625);
+const _storyLilac = Color(0xFFD8B4FE);
+const _storyPurple = Color(0xFF8B5CF6);
+
+class GCStoryGroup {
+  final String userId;
+  final String username;
+  final String fullName;
+  final String? avatarUrl;
+  final List<GCStoryItem> stories;
+
+  const GCStoryGroup({
+    required this.userId,
+    required this.username,
+    required this.fullName,
+    required this.avatarUrl,
+    required this.stories,
+  });
+
+  bool get hasUnseen => stories.any((story) => !story.viewedByMe);
+}
+
+class GCStoriesStrip extends StatefulWidget {
+  final String currentUserId;
+  const GCStoriesStrip({super.key, required this.currentUserId});
+
+  @override
+  State<GCStoriesStrip> createState() => _GCStoriesStripState();
+}
+
+class _GCStoriesStripState extends State<GCStoriesStrip> {
+  List<GCStoryGroup> _groups = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await GCStoryBackend.fetchStories();
+      final byUser = <String, List<GCStoryItem>>{};
+      for (final story in rows) {
+        byUser.putIfAbsent(story.userId, () => <GCStoryItem>[]).add(story);
+      }
+      final groups = byUser.entries.map((entry) {
+        final stories = entry.value..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        final first = stories.first;
+        return GCStoryGroup(
+          userId: first.userId,
+          username: first.username,
+          fullName: first.fullName,
+          avatarUrl: first.avatarUrl,
+          stories: stories,
+        );
+      }).toList();
+      groups.sort((a, b) {
+        if (a.userId == widget.currentUserId) return -1;
+        if (b.userId == widget.currentUserId) return 1;
+        final aUnseen = a.hasUnseen ? 0 : 1;
+        final bUnseen = b.hasUnseen ? 0 : 1;
+        if (aUnseen != bUnseen) return aUnseen.compareTo(bUnseen);
+        return b.stories.last.createdAt.compareTo(a.stories.last.createdAt);
+      });
+      if (mounted) setState(() { _groups = groups; _loading = false; _error = null; });
+    } catch (error) {
+      if (mounted) setState(() { _loading = false; _error = error.toString(); });
+    }
+  }
+
+  Future<void> _createStory() async {
+    final selected = await Navigator.of(context).push<List<GCMediaSelection>>(
+      MaterialPageRoute(builder: (_) => const GCMediaPickerPage(
+        kind: GCMediaPickerKind.all,
+        maxSelection: 10,
+        title: 'Create a story',
+      )),
+    );
+    if (selected == null || selected.isEmpty || !mounted) return;
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => GCStoryComposerPage(media: selected)),
+    );
+    if (created == true && mounted) await _load();
+  }
+
+  Future<void> _openGroup(int index) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => GCStoryViewerPage(
+        groups: _groups,
+        initialGroupIndex: index,
+        initialStoryIndex: _groups[index].stories.indexWhere((story) => !story.viewedByMe) < 0
+            ? 0
+            : _groups[index].stories.indexWhere((story) => !story.viewedByMe),
+        currentUserId: widget.currentUserId,
+      )),
+    );
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ownGroup = _groups.indexWhere((group) => group.userId == widget.currentUserId);
+    return SizedBox(
+      height: 112,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 7, 18, 6),
+          child: Row(children: [
+            const Text('Stories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            if (_error != null)
+              IconButton(
+                tooltip: 'Refresh stories',
+                visualDensity: VisualDensity.compact,
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded, size: 18, color: _storyLilac),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            itemCount: _groups.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                final own = ownGroup >= 0 ? _groups[ownGroup] : null;
+                return _StoryBubble(
+                  label: 'Your story',
+                  avatarUrl: own?.avatarUrl,
+                  initials: own?.fullName.isNotEmpty == true ? own!.fullName[0].toUpperCase() : 'Y',
+                  isOwn: true,
+                  hasStory: own != null,
+                  hasUnseen: own?.hasUnseen ?? false,
+                  onTap: own == null ? _createStory : () => _openGroup(ownGroup),
+                  onAdd: _createStory,
+                );
+              }
+              final group = _groups[index - 1];
+              return _StoryBubble(
+                label: group.username,
+                avatarUrl: group.avatarUrl,
+                initials: group.fullName.isNotEmpty ? group.fullName[0].toUpperCase() : 'G',
+                hasStory: true,
+                hasUnseen: group.hasUnseen,
+                onTap: () => _openGroup(index - 1),
+              );
+            },
+          ),
+        ),
+        if (_loading && _groups.isEmpty)
+          const LinearProgressIndicator(minHeight: 1, color: _storyPurple, backgroundColor: Colors.transparent),
+      ]),
+    );
+  }
+}
+
+class _StoryBubble extends StatelessWidget {
+  final String label;
+  final String? avatarUrl;
+  final String initials;
+  final bool isOwn;
+  final bool hasStory;
+  final bool hasUnseen;
+  final VoidCallback onTap;
+  final VoidCallback? onAdd;
+
+  const _StoryBubble({
+    required this.label,
+    required this.avatarUrl,
+    required this.initials,
+    required this.onTap,
+    this.isOwn = false,
+    this.hasStory = false,
+    this.hasUnseen = false,
+    this.onAdd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = hasUnseen
+        ? const [Color(0xFFFF65B8), Color(0xFF8B5CF6), Color(0xFF54D8C8)]
+        : const [Color(0xFF655B76), Color(0xFF3E374B)];
+    return SizedBox(
+      width: 76,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Column(children: [
+          GestureDetector(
+            onTap: onTap,
+            child: Stack(children: [
+              Container(
+                width: 62,
+                height: 62,
+                padding: const EdgeInsets.all(2.7),
+                decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: ring)),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: _storyBackground),
+                  child: CircleAvatar(
+                    backgroundColor: const Color(0xFF29223B),
+                    backgroundImage: avatarUrl == null || avatarUrl!.isEmpty ? null : NetworkImage(avatarUrl!),
+                    child: avatarUrl == null || avatarUrl!.isEmpty
+                        ? Text(initials, style: const TextStyle(color: _storyLilac, fontWeight: FontWeight.w800))
+                        : null,
+                  ),
+                ),
+              ),
+              if (isOwn)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: GestureDetector(
+                    onTap: onAdd,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: _storyPurple,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _storyBackground, width: 2),
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 16),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 5),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: hasUnseen ? Colors.white : Colors.white60)),
+        ]),
+      ),
+    );
+  }
+}
+
+class GCStoryComposerPage extends StatefulWidget {
+  final List<GCMediaSelection> media;
+  const GCStoryComposerPage({super.key, required this.media});
+
+  @override
+  State<GCStoryComposerPage> createState() => _GCStoryComposerPageState();
+}
+
+class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
+  late final List<TextEditingController> _captions;
+  final Map<int, Uint8List> _croppedImages = {};
+  final Map<int, List<String>> _stickers = {};
+  int _index = 0;
+  int _textColor = 0xFFFFFFFF;
+  bool _busy = false;
+  int _uploadIndex = 0;
+  String? _error;
+
+  GCMediaSelection get _current => widget.media[_index];
+  TextEditingController get _caption => _captions[_index];
+
+  @override
+  void initState() {
+    super.initState();
+    _captions = List.generate(widget.media.length, (_) => TextEditingController());
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _captions) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _cropCurrent() async {
+    if (_busy || _current.isVideo) return;
+    try {
+      final source = _croppedImages[_index] ?? await _current.file.readAsBytes();
+      if (!mounted) return;
+      final bytes = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => GCImageEditorPage(
+          bytes: source,
+          aspectRatio: 9 / 16,
+          title: 'Crop story',
+        )),
+      );
+      if (bytes != null && mounted) setState(() => _croppedImages[_index] = bytes);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'GC could not crop that photo.');
+    }
+  }
+
+  void _addSticker(String value) {
+    setState(() => _stickers.putIfAbsent(_index, () => <String>[]).add(value));
+  }
+
+  Future<void> _publish() async {
+    if (_busy) return;
+    for (final item in widget.media) {
+      if (item.isVideo && item.asset.duration > 60) {
+        setState(() => _error = 'Story videos must be 60 seconds or shorter. Trim this video before sharing.');
+        return;
+      }
+    }
+    setState(() { _busy = true; _error = null; _uploadIndex = 0; });
+    try {
+      for (var i = 0; i < widget.media.length; i++) {
+        final media = widget.media[i];
+        final cropped = _croppedImages[i];
+        final bytes = cropped ?? await media.file.readAsBytes();
+        if (bytes.isEmpty || bytes.length > 50 * 1024 * 1024) {
+          throw ArgumentError('Each story must be smaller than 50 MB.');
+        }
+        final caption = _captions[i].text.trim();
+        final overlays = <Map<String, dynamic>>[];
+        if (caption.isNotEmpty) {
+          overlays.add({'type': 'text', 'text': caption, 'color': _textColor, 'x': 0.5, 'y': 0.76});
+        }
+        final stickers = _stickers[i] ?? const <String>[];
+        for (var stickerIndex = 0; stickerIndex < stickers.length; stickerIndex++) {
+          overlays.add({
+            'type': 'emoji',
+            'text': stickers[stickerIndex],
+            'x': (0.28 + (stickerIndex % 3) * 0.22).clamp(0.0, 1.0),
+            'y': 0.28 + (stickerIndex ~/ 3) * 0.12,
+          });
+        }
+        await GCStoryBackend.createStory(
+          bytes: bytes,
+          extension: cropped != null ? 'jpg' : media.extension,
+          mimeType: cropped != null ? 'image/jpeg' : media.mimeType,
+          caption: caption,
+          overlays: overlays,
+        );
+        if (mounted) setState(() => _uploadIndex = i + 1);
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not publish the story. $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return Scaffold(
+      backgroundColor: _storyBackground,
+      appBar: AppBar(
+        backgroundColor: _storyBackground,
+        title: Text('Story ${_index + 1} of ${widget.media.length}'),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _publish,
+            child: _busy
+                ? Text('$_uploadIndex/${widget.media.length}', style: const TextStyle(color: _storyLilac))
+                : const Text('Share', style: TextStyle(color: _storyLilac, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width - 42, maxHeight: MediaQuery.sizeOf(context).height * .62),
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: Stack(fit: StackFit.expand, children: [
+                      _StoryDraftPreview(
+                        key: ValueKey('story-draft-$_index'),
+                        media: _current,
+                        croppedImage: _croppedImages[_index],
+                      ),
+                      if (_caption.text.trim().isNotEmpty)
+                        Positioned(
+                          left: 16, right: 16, bottom: 35,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: .28),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(_caption.text,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Color(_textColor), fontSize: 19, fontWeight: FontWeight.w800,
+                                shadows: const [Shadow(color: Colors.black87, blurRadius: 7)])),
+                          ),
+                        ),
+                      if ((_stickers[_index] ?? const []).isNotEmpty)
+                        Positioned(
+                          top: 28, left: 20, right: 20,
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 12, runSpacing: 6,
+                            children: [
+                              for (final sticker in _stickers[_index]!)
+                                Text(sticker, style: const TextStyle(fontSize: 33)),
+                            ],
+                          ),
+                        ),
+                      if (_busy)
+                        ColoredBox(
+                          color: Colors.black54,
+                          child: Center(
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              const CircularProgressIndicator(color: _storyLilac),
+                              const SizedBox(height: 12),
+                              Text('Sharing ${_uploadIndex + 1} of ${widget.media.length}'),
+                            ]),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (!_current.isVideo)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _cropCurrent,
+                    icon: const Icon(Icons.crop_rounded, size: 17),
+                    label: const Text('Crop 9:16'),
+                  ),
+                const Spacer(),
+                const Text('Text colour', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                const SizedBox(width: 8),
+                for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166])
+                  GestureDetector(
+                    onTap: _busy ? null : () => setState(() => _textColor = color),
+                    child: Container(
+                      width: 20, height: 20,
+                      margin: const EdgeInsets.only(left: 5),
+                      decoration: BoxDecoration(
+                        color: Color(color), shape: BoxShape.circle,
+                        border: Border.all(color: _textColor == color ? _storyPurple : Colors.white38, width: _textColor == color ? 3 : 1),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              TextField(
+                key: ValueKey('story-caption-$_index'),
+                controller: _caption,
+                enabled: !_busy,
+                maxLength: 700,
+                maxLines: 2,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Add text to this story…',
+                  counterText: '',
+                  filled: true,
+                  fillColor: _storySurface,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 7),
+              Row(children: [
+                const Text('Stickers', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                const SizedBox(width: 10),
+                for (final emoji in const ['✨', '💜', '🌙', '🫶', '🎉', '🌸'])
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _busy ? null : () => _addSticker(emoji),
+                    icon: Text(emoji, style: const TextStyle(fontSize: 22)),
+                  ),
+                const Spacer(),
+                if (widget.media.length > 1)
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _index = (_index + 1) % widget.media.length),
+                    child: const Text('Next media'),
+                  ),
+              ]),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
+                ),
+              const SizedBox(height: 2),
+              const Text('Stories disappear after 24 hours. Only people allowed to view your profile can see them.',
+                style: TextStyle(color: Colors.white38, fontSize: 10.5)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _StoryDraftPreview extends StatefulWidget {
+  final GCMediaSelection media;
+  final Uint8List? croppedImage;
+  const _StoryDraftPreview({super.key, required this.media, this.croppedImage});
+
+  @override
+  State<_StoryDraftPreview> createState() => _StoryDraftPreviewState();
+}
+
+class _StoryDraftPreviewState extends State<_StoryDraftPreview> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.media.isVideo) _initVideo();
+  }
+
+  Future<void> _initVideo() async {
+    try {
+      final controller = VideoPlayerController.file(widget.media.file);
+      _controller = controller;
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.setVolume(0);
+      if (!mounted) return;
+      setState(() {});
+      await controller.play();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.media.isVideo) {
+      final cropped = widget.croppedImage;
+      return cropped == null
+          ? Image.file(widget.media.file, fit: BoxFit.cover)
+          : Image.memory(cropped, fit: BoxFit.cover);
+    }
+    final controller = _controller;
+    if (_failed) return const Center(child: Icon(Icons.video_file_outlined, size: 52, color: _storyLilac));
+    if (controller == null || !controller.value.isInitialized) {
+      return const Center(child: CircularProgressIndicator(color: _storyLilac));
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: controller.value.aspectRatio > 0 ? controller.value.aspectRatio : 9 / 16,
+        child: VideoPlayer(controller),
+      ),
+    );
+  }
+}
+
+class GCStoryViewerPage extends StatefulWidget {
+  final List<GCStoryGroup> groups;
+  final int initialGroupIndex;
+  final int initialStoryIndex;
+  final String currentUserId;
+
+  const GCStoryViewerPage({
+    super.key,
+    required this.groups,
+    required this.initialGroupIndex,
+    this.initialStoryIndex = 0,
+    required this.currentUserId,
+  });
+
+  @override
+  State<GCStoryViewerPage> createState() => _GCStoryViewerPageState();
+}
+
+class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
+  late int _groupIndex;
+  late int _storyIndex;
+  String? _url;
+  VideoPlayerController? _video;
+  Timer? _timer;
+  bool _loading = true;
+  bool _muted = true;
+  bool _paused = false;
+  bool _moving = false;
+  String? _error;
+  int _loadToken = 0;
+
+  GCStoryGroup get _group => widget.groups[_groupIndex];
+  GCStoryItem get _story => _group.stories[_storyIndex];
+  bool get _isMine => _story.userId == widget.currentUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _groupIndex = widget.initialGroupIndex.clamp(0, widget.groups.length - 1);
+    _storyIndex = widget.initialStoryIndex.clamp(0, _group.stories.length - 1);
+    unawaited(_loadCurrentStory());
+  }
+
+  @override
+  void dispose() {
+    _loadToken++;
+    _timer?.cancel();
+    _video?.removeListener(_onVideoTick);
+    _video?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCurrentStory() async {
+    final token = ++_loadToken;
+    _timer?.cancel();
+    _moving = false;
+    final oldVideo = _video;
+    _video = null;
+    oldVideo?.removeListener(_onVideoTick);
+    await oldVideo?.dispose();
+    if (!mounted || token != _loadToken) return;
+    setState(() { _loading = true; _url = null; _error = null; _paused = false; });
+    try {
+      await GCStoryBackend.markViewed(_story.id);
+      final url = await GCStoryBackend.createMediaUrl(_story.mediaPath);
+      if (!mounted || token != _loadToken) return;
+      if (_story.isVideo) {
+        final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+        _video = controller;
+        await controller.initialize();
+        if (!mounted || token != _loadToken) {
+          await controller.dispose();
+          return;
+        }
+        await controller.setLooping(false);
+        await controller.setVolume(_muted ? 0 : 1);
+        controller.addListener(_onVideoTick);
+        setState(() { _url = url; _loading = false; });
+        await controller.play();
+      } else {
+        setState(() { _url = url; _loading = false; });
+        _timer = Timer(const Duration(seconds: 5), _advance);
+      }
+    } catch (_) {
+      if (!mounted || token != _loadToken) return;
+      setState(() { _loading = false; _error = 'This story could not be opened.'; });
+    }
+  }
+
+  void _onVideoTick() {
+    final controller = _video;
+    if (controller == null || !controller.value.isInitialized || _moving) return;
+    if (controller.value.duration > Duration.zero &&
+        controller.value.position >= controller.value.duration) {
+      _moving = true;
+      _advance();
+    }
+  }
+
+  void _advance() {
+    if (!mounted) return;
+    if (_storyIndex + 1 < _group.stories.length) {
+      setState(() => _storyIndex++);
+      unawaited(_loadCurrentStory());
+    } else if (_groupIndex + 1 < widget.groups.length) {
+      setState(() { _groupIndex++; _storyIndex = 0; });
+      unawaited(_loadCurrentStory());
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _previous() {
+    if (_storyIndex > 0) {
+      setState(() => _storyIndex--);
+      unawaited(_loadCurrentStory());
+    } else if (_groupIndex > 0) {
+      setState(() {
+        _groupIndex--;
+        _storyIndex = widget.groups[_groupIndex].stories.length - 1;
+      });
+      unawaited(_loadCurrentStory());
+    }
+  }
+
+  Future<void> _toggleSound() async {
+    final video = _video;
+    if (video == null) return;
+    final next = !_muted;
+    await video.setVolume(next ? 0 : 1);
+    if (mounted) setState(() => _muted = next);
+  }
+
+  Future<void> _deleteCurrent() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: _storySurface,
+        title: const Text('Delete this story?'),
+        content: const Text('It will be removed for everyone who can view it.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    try {
+      await GCStoryBackend.deleteStory(_story);
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete story: $error')));
+    }
+  }
+
+  void _pause() {
+    if (_paused) return;
+    _timer?.cancel();
+    _video?.pause();
+    setState(() => _paused = true);
+  }
+
+  void _resume() {
+    if (!_paused) return;
+    setState(() => _paused = false);
+    final video = _video;
+    if (video != null) {
+      video.play();
+    } else {
+      _timer = Timer(const Duration(seconds: 5), _advance);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final story = _story;
+    final video = _video;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: GestureDetector(
+          onTapDown: (details) {
+            final width = MediaQuery.sizeOf(context).width;
+            if (details.localPosition.dx < width * .34) {
+              _previous();
+            } else {
+              _advance();
+            }
+          },
+          onLongPressStart: (_) => _pause(),
+          onLongPressEnd: (_) => _resume(),
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0) > 500) Navigator.of(context).pop();
+          },
+          child: Stack(fit: StackFit.expand, children: [
+            if (video != null && video.value.isInitialized)
+              Center(
+                child: AspectRatio(
+                  aspectRatio: video.value.aspectRatio > 0 ? video.value.aspectRatio : 9 / 16,
+                  child: VideoPlayer(video),
+                ),
+              )
+            else if (_url != null && !story.isVideo)
+              Image.network(_url!, fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48)))
+            else
+              const ColoredBox(color: Color(0xFF171625)),
+            if (story.overlays.isNotEmpty)
+              Positioned.fill(child: IgnorePointer(child: _buildOverlays(story))),
+            if (story.caption.isNotEmpty && story.overlays.every((item) => item['type'] != 'text'))
+              Positioned(
+                left: 18, right: 18, bottom: 74,
+                child: Text(story.caption, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
+              ),
+            if (_loading)
+              const Center(child: CircularProgressIndicator(color: _storyLilac)),
+            if (_error != null)
+              Center(child: Text(_error!, style: const TextStyle(color: Colors.white70))),
+            Positioned(
+              top: 8, left: 10, right: 10,
+              child: Column(children: [
+                Row(children: [
+                  for (var i = 0; i < _group.stories.length; i++)
+                    Expanded(
+                      child: Container(
+                        height: 2.5,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: i <= _storyIndex ? Colors.white : Colors.white38,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: 12),
+                Row(children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: const Color(0xFF29223B),
+                    backgroundImage: _group.avatarUrl == null ? null : NetworkImage(_group.avatarUrl!),
+                    child: _group.avatarUrl == null ? const Icon(Icons.person_outline, size: 18, color: _storyLilac) : null,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_group.username, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                      Text(_timeLabel(story.createdAt), style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                    ]),
+                  ),
+                  if (story.isVideo)
+                    IconButton(
+                      tooltip: _muted ? 'Turn sound on' : 'Mute story',
+                      onPressed: _toggleSound,
+                      icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
+                    ),
+                  if (_isMine)
+                    IconButton(tooltip: 'Delete story', onPressed: _deleteCurrent,
+                      icon: const Icon(Icons.more_horiz_rounded, color: Colors.white)),
+                  IconButton(tooltip: 'Close story', onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white)),
+                ]),
+              ]),
+            ),
+            if (_isMine)
+              Positioned(
+                left: 18, bottom: 12,
+                child: Row(children: [
+                  const Icon(Icons.visibility_outlined, color: Colors.white, size: 18),
+                  const SizedBox(width: 7),
+                  Text('${story.viewCount}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 5),
+                  const Text('views', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                ]),
+              ),
+            if (_paused)
+              const Center(child: Icon(Icons.pause_circle_filled_rounded, color: Colors.white70, size: 56)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverlays(GCStoryItem story) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(children: [
+        for (final overlay in story.overlays)
+          if (overlay['type'] == 'text' || overlay['type'] == 'emoji')
+            Positioned(
+              left: (constraints.maxWidth * ((overlay['x'] as num?)?.toDouble() ?? .5)).clamp(0.0, constraints.maxWidth - 20).toDouble(),
+              top: (constraints.maxHeight * ((overlay['y'] as num?)?.toDouble() ?? .7)).clamp(0.0, constraints.maxHeight - 40).toDouble(),
+              child: overlay['type'] == 'emoji'
+                  ? Text(overlay['text'] as String? ?? '✨', style: const TextStyle(fontSize: 36))
+                  : Container(
+                      constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                      child: Text(
+                        overlay['text'] as String? ?? '',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                        ),
+                      ),
+                    ),
+            ),
+      ]),
+    );
+  }
+
+  String _timeLabel(DateTime time) {
+    final minutes = DateTime.now().difference(time).inMinutes;
+    if (minutes < 1) return 'now';
+    if (minutes < 60) return '${minutes}m';
+    final hours = minutes ~/ 60;
+    if (hours < 24) return '${hours}h';
+    return '1d';
+  }
+}
