@@ -682,6 +682,14 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? selectedMessageId;
   late final Stream<List<Map<String, dynamic>>> messages;
   StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? pinnedSubscription;
+  final Set<String> pinnedMessageIds = {};
+  Map<String, Map<String, int>> messageReactionCounts = {};
+  Map<String, String> myMessageReactions = {};
+  String _reactionSignature = '';
+  String? replyingToId;
+  String? replyingToPreview;
+  bool savingMessageAction = false;
   RealtimeChannel? typingChannel;
   Timer? typingStopTimer;
   Timer? otherTypingTimer;
@@ -693,6 +701,17 @@ class _GCConversationPageState extends State<GCConversationPage> {
     super.initState();
     nicknameController = TextEditingController();
     messages = GCSocialBackend.watchMessages(widget.conversation.id);
+    pinnedSubscription = GCSocialBackend.watchPinnedMessages(widget.conversation.id).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          pinnedMessageIds
+            ..clear()
+            ..addAll(rows.map((row) => row['message_id'] as String));
+        });
+      },
+      onError: (_) {},
+    );
     typingChannel = GCSocialBackend.watchTyping(
       widget.conversation.id,
       _onOtherTypingChanged,
@@ -857,6 +876,172 @@ class _GCConversationPageState extends State<GCConversationPage> {
     return '$hour:$minute $period';
   }
 
+  void _syncMessageReactions(List<Map<String, dynamic>> rows) {
+    final signature = rows.map((row) =>
+      '\${row['id']}:\${row['reaction_revision'] ?? 0}'
+    ).join('|');
+    if (signature == _reactionSignature) return;
+    _reactionSignature = signature;
+    final ids = rows.map((row) => row['id'] as String).toList(growable: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadMessageReactions(ids));
+    });
+  }
+
+  Future<void> _loadMessageReactions(List<String> messageIds) async {
+    try {
+      final rows = await GCSocialBackend.fetchMessageReactions(messageIds);
+      final counts = <String, Map<String, int>>{};
+      final mine = <String, String>{};
+      for (final row in rows) {
+        final messageId = row['message_id'] as String;
+        final reaction = row['reaction'] as String;
+        final group = counts.putIfAbsent(messageId, () => <String, int>{});
+        group[reaction] = (group[reaction] ?? 0) + 1;
+        if (row['user_id'] == GCBackend.currentUser?.id) mine[messageId] = reaction;
+      }
+      if (!mounted) return;
+      setState(() {
+        messageReactionCounts = counts;
+        myMessageReactions = mine;
+      });
+    } catch (_) {
+      // Message text remains usable if reaction data cannot refresh.
+    }
+  }
+
+  void _replyToMessage(GCMessage message) {
+    final body = message.isMedia
+        ? switch (message.type) {
+            GCMessageType.image => 'Photo',
+            GCMessageType.video => 'Video',
+            GCMessageType.gif => 'GIF',
+            GCMessageType.text => message.body ?? 'Message',
+          }
+        : (message.body ?? 'Message');
+    setState(() {
+      replyingToId = message.id;
+      replyingToPreview = body;
+      selectedMessageId = null;
+    });
+  }
+
+  Future<void> _toggleReaction(GCMessage message, String reaction) async {
+    if (savingMessageAction) return;
+    setState(() => savingMessageAction = true);
+    try {
+      await GCSocialBackend.toggleMessageReaction(
+        conversationId: widget.conversation.id,
+        messageId: message.id,
+        reaction: reaction,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add reaction: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingMessageAction = false);
+    }
+  }
+
+  Future<void> _togglePin(GCMessage message) async {
+    if (savingMessageAction) return;
+    setState(() => savingMessageAction = true);
+    try {
+      if (pinnedMessageIds.contains(message.id)) {
+        await GCSocialBackend.unpinMessage(
+          conversationId: widget.conversation.id,
+          messageId: message.id,
+        );
+      } else {
+        await GCSocialBackend.pinMessage(
+          conversationId: widget.conversation.id,
+          messageId: message.id,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update pinned messages: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingMessageAction = false);
+    }
+  }
+
+  Future<void> _showPinnedMessages() async {
+    try {
+      final rows = await GCSocialBackend.fetchPinnedMessages(widget.conversation.id);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xFF171625),
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .55,
+            child: Column(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 18, 18, 12),
+                child: Row(children: [
+                  Icon(Icons.push_pin_rounded, color: Color(0xFFD8B4FE)),
+                  SizedBox(width: 9),
+                  Text('Pinned messages', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                ]),
+              ),
+              const Divider(height: 1, color: Colors.white12),
+              Expanded(
+                child: rows.isEmpty
+                    ? const Center(child: Text('No pinned messages.', style: TextStyle(color: Colors.white54)))
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: rows.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1, color: Colors.white10),
+                        itemBuilder: (context, index) {
+                          final row = rows[index];
+                          final message = GCMessage.fromMap(Map<String, dynamic>.from(row['message'] as Map));
+                          final preview = message.isMedia
+                              ? switch (message.type) {
+                                  GCMessageType.image => 'Photo',
+                                  GCMessageType.video => 'Video',
+                                  GCMessageType.gif => 'GIF',
+                                  GCMessageType.text => message.body ?? 'Message',
+                                }
+                              : (message.body ?? 'Message');
+                          return ListTile(
+                            leading: const Icon(Icons.push_pin_outlined, color: Color(0xFFD8B4FE)),
+                            title: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(_messageTime(message.createdAt), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                            trailing: IconButton(
+                              tooltip: 'Unpin message',
+                              onPressed: savingMessageAction ? null : () async {
+                                await GCSocialBackend.unpinMessage(
+                                  conversationId: widget.conversation.id,
+                                  messageId: message.id,
+                                );
+                              },
+                              icon: const Icon(Icons.push_pin, color: Colors.white54),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load pinned messages: $error')),
+        );
+      }
+    }
+  }
+
   void _showConversationDetails() {
     setState(() => detailsExpanded = !detailsExpanded);
   }
@@ -992,6 +1177,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
   @override
   void dispose() {
     themeSubscription?.cancel();
+    pinnedSubscription?.cancel();
     typingStopTimer?.cancel();
     otherTypingTimer?.cancel();
     final channel = typingChannel;
