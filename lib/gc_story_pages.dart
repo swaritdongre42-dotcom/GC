@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -115,6 +114,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
   @override
   Widget build(BuildContext context) {
     final ownGroup = _groups.indexWhere((group) => group.userId == widget.currentUserId);
+    final otherGroups = _groups.where((group) => group.userId != widget.currentUserId).toList(growable: false);
     return SizedBox(
       height: 112,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -136,7 +136,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            itemCount: _groups.length + 1,
+            itemCount: otherGroups.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
                 final own = ownGroup >= 0 ? _groups[ownGroup] : null;
@@ -145,18 +145,16 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
                   avatarUrl: own?.avatarUrl,
                   initials: own?.fullName.isNotEmpty == true ? own!.fullName[0].toUpperCase() : 'Y',
                   isOwn: true,
-                  hasStory: own != null,
                   hasUnseen: own?.hasUnseen ?? false,
                   onTap: own == null ? _createStory : () => _openGroup(ownGroup),
                   onAdd: _createStory,
                 );
               }
-              final group = _groups[index - 1];
+              final group = otherGroups[index - 1];
               return _StoryBubble(
                 label: group.username,
                 avatarUrl: group.avatarUrl,
                 initials: group.fullName.isNotEmpty ? group.fullName[0].toUpperCase() : 'G',
-                hasStory: true,
                 hasUnseen: group.hasUnseen,
                 onTap: () => _openGroup(index - 1),
               );
@@ -175,7 +173,6 @@ class _StoryBubble extends StatelessWidget {
   final String? avatarUrl;
   final String initials;
   final bool isOwn;
-  final bool hasStory;
   final bool hasUnseen;
   final VoidCallback onTap;
   final VoidCallback? onAdd;
@@ -186,7 +183,6 @@ class _StoryBubble extends StatelessWidget {
     required this.initials,
     required this.onTap,
     this.isOwn = false,
-    this.hasStory = false,
     this.hasUnseen = false,
     this.onAdd,
   });
