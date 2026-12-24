@@ -691,6 +691,7 @@ class _GCContentFeedState extends State<GCContentFeed> {
   String? _error;
   final Map<String, double> _reelVisibility = {};
   String? _activeReelId;
+  int _loadGeneration = 0;
 
   void _updateReelVisibility(String id, double fraction) {
     _reelVisibility[id] = fraction;
@@ -728,7 +729,8 @@ class _GCContentFeedState extends State<GCContentFeed> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    final generation = ++_loadGeneration;
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final authorIds = widget.followingOnly
           ? await GCSocialBackend.fetchFollowingUserIds()
@@ -741,9 +743,13 @@ class _GCContentFeedState extends State<GCContentFeed> {
               authorIds: authorIds,
               searchQuery: widget.searchQuery,
             );
-      if (mounted) setState(() { _items = rows; _loading = false; });
+      if (mounted && generation == _loadGeneration) {
+        setState(() { _items = rows; _loading = false; });
+      }
     } catch (error) {
-      if (mounted) setState(() { _error = error.toString(); _loading = false; });
+      if (mounted && generation == _loadGeneration) {
+        setState(() { _error = error.toString(); _loading = false; });
+      }
     }
   }
 
