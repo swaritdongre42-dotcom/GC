@@ -69,6 +69,24 @@ class GCStoryItem {
   }
 }
 
+class GCStoryHighlight {
+  final String id;
+  final String ownerId;
+  final String title;
+  final int position;
+  final String? coverStoryId;
+  final List<GCStoryItem> stories;
+
+  const GCStoryHighlight({
+    required this.id,
+    required this.ownerId,
+    required this.title,
+    required this.position,
+    required this.coverStoryId,
+    required this.stories,
+  });
+}
+
 class GCStoryBackend {
   GCStoryBackend._();
 
@@ -122,6 +140,126 @@ class GCStoryBackend {
         viewedByMe: viewed.contains(storyId),
       );
     }).toList(growable: false);
+  }
+
+  static Future<List<GCStoryItem>> fetchOwnStoryArchive() async {
+    final userId = _userId;
+    final rows = await _client
+        .from('gc_stories')
+        .select('*, profiles!gc_stories_user_id_fkey(id,username,full_name,avatar_url)')
+        .eq('user_id', userId)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return rows.map((row) => GCStoryItem.fromMap(Map<String, dynamic>.from(row))).toList(growable: false);
+  }
+
+  static Future<List<GCStoryHighlight>> fetchHighlights(String profileId) async {
+    final highlightRows = await _client
+        .from('gc_story_highlights')
+        .select('id,owner_id,title,position,cover_story_id')
+        .eq('owner_id', profileId)
+        .order('position');
+    if (highlightRows.isEmpty) return const [];
+
+    final highlightIds = highlightRows.map((row) => row['id'] as String).toList(growable: false);
+    final itemRows = await _client
+        .from('gc_story_highlight_items')
+        .select('highlight_id,story_id,position')
+        .inFilter('highlight_id', highlightIds)
+        .order('position');
+    final storyIds = itemRows.map((row) => row['story_id'] as String).toSet().toList(growable: false);
+    if (storyIds.isEmpty) return highlightRows.map((row) => GCStoryHighlight(
+      id: row['id'] as String,
+      ownerId: row['owner_id'] as String,
+      title: row['title'] as String,
+      position: (row['position'] as num).toInt(),
+      coverStoryId: row['cover_story_id'] as String?,
+      stories: const [],
+    )).toList(growable: false);
+
+    final storyRows = await _client
+        .from('gc_stories')
+        .select('*, profiles!gc_stories_user_id_fkey(id,username,full_name,avatar_url)')
+        .inFilter('id', storyIds);
+    final storyById = <String, GCStoryItem>{
+      for (final row in storyRows)
+        row['id'] as String: GCStoryItem.fromMap(Map<String, dynamic>.from(row)),
+    };
+
+    return highlightRows.map((highlight) {
+      final id = highlight['id'] as String;
+      final orderedStories = itemRows
+          .where((row) => row['highlight_id'] == id)
+          .map((row) => storyById[row['story_id'] as String])
+          .whereType<GCStoryItem>()
+          .toList(growable: false);
+      return GCStoryHighlight(
+        id: id,
+        ownerId: highlight['owner_id'] as String,
+        title: highlight['title'] as String,
+        position: (highlight['position'] as num).toInt(),
+        coverStoryId: highlight['cover_story_id'] as String?,
+        stories: orderedStories,
+      );
+    }).toList(growable: false);
+  }
+
+  static Future<void> createHighlight({
+    required String title,
+    required List<String> storyIds,
+  }) async {
+    final userId = _userId;
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || cleanTitle.length > 24) {
+      throw ArgumentError('Highlight names must be 1–24 characters.');
+    }
+    if (storyIds.isEmpty || storyIds.length > 20) {
+      throw ArgumentError('Choose between 1 and 20 Stories for a Highlight.');
+    }
+    final uniqueStoryIds = storyIds.toSet().toList(growable: false);
+    if (uniqueStoryIds.length != storyIds.length) {
+      throw ArgumentError('A Story can only appear once in a Highlight.');
+    }
+
+    final existing = await _client.from('gc_story_highlights')
+        .select('position')
+        .eq('owner_id', userId)
+        .order('position');
+    if (existing.length >= 8) {
+      throw StateError('You can create up to eight Highlights.');
+    }
+    final used = existing.map((row) => (row['position'] as num).toInt()).toSet();
+    final position = [0, 1, 2, 3, 4, 5, 6, 7].firstWhere((value) => !used.contains(value));
+
+    final highlight = await _client.from('gc_story_highlights').insert({
+      'owner_id': userId,
+      'title': cleanTitle,
+      'position': position,
+      'cover_story_id': uniqueStoryIds.first,
+    }).select('id').single();
+    final highlightId = highlight['id'] as String;
+    try {
+      await _client.from('gc_story_highlight_items').insert([
+        for (var index = 0; index < uniqueStoryIds.length; index++)
+          {
+            'highlight_id': highlightId,
+            'story_id': uniqueStoryIds[index],
+            'position': index,
+          },
+      ]);
+    } catch (_) {
+      try {
+        await _client.from('gc_story_highlights').delete().eq('id', highlightId).eq('owner_id', userId);
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  static Future<void> deleteHighlight(String highlightId) async {
+    await _client.from('gc_story_highlights')
+        .delete()
+        .eq('id', highlightId)
+        .eq('owner_id', _userId);
   }
 
   static Future<GCStoryItem> createStory({
