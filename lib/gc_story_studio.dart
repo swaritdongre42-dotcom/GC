@@ -288,6 +288,64 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     setState(() {});
   }
 
+  Future<void> _editTextLayer(String id) async {
+    final index = _draft.layers.indexWhere((layer) => layer.id == id);
+    if (index < 0 || _draft.layers[index].type != 'text') return;
+    final controller = TextEditingController(text: _draft.layers[index].text);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _studioPanel,
+        title: const Text('Edit text'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 300,
+          maxLines: 4,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(hintText: 'Write something…'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || value == null || value.isEmpty) return;
+    final currentIndex = _draft.layers.indexWhere((layer) => layer.id == id);
+    if (currentIndex < 0) return;
+    setState(() => _draft.layers[currentIndex] =
+        _draft.layers[currentIndex].copyWith(text: value));
+  }
+
+  Future<void> _cropSelectedPhoto(String id) async {
+    final index = _draft.layers.indexWhere((layer) => layer.id == id);
+    if (index < 0) return;
+    final layer = _draft.layers[index];
+    final bytes = layer.imageBytes;
+    if (layer.type != 'image' || bytes == null) return;
+    try {
+      final result = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          builder: (_) => GCImageEditorPage(
+            bytes: bytes,
+            aspectRatio: layer.aspectRatio,
+            title: 'Crop photo layer',
+          ),
+        ),
+      );
+      if (!mounted || result == null) return;
+      final currentIndex = _draft.layers.indexWhere((item) => item.id == id);
+      if (currentIndex < 0) return;
+      setState(() => _draft.layers[currentIndex] =
+          _draft.layers[currentIndex].copyWith(imageBytes: result));
+    } catch (_) {
+      _message('GC could not crop this photo layer.');
+    }
+  }
+
   void _deleteSelected() {
     final id = _selectedLayerId;
     if (id == null) return;
@@ -564,6 +622,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () => _selectLayer(layer.id),
+          onDoubleTap: layer.type == 'text' ? () => _editTextLayer(layer.id) : null,
           onScaleStart: _publishing || _drawMode ? null : (_) => _startLayerGesture(layer.id),
           onScaleUpdate: _publishing || _drawMode ? null : (details) => _updateLayerGesture(layer.id, details, canvas),
           child: Transform.rotate(
@@ -595,6 +654,18 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(children: [
+          if (layer.type == 'text')
+            IconButton(
+              tooltip: 'Edit text layer',
+              onPressed: () => _editTextLayer(layer.id),
+              icon: const Icon(Icons.edit_rounded, size: 19),
+            ),
+          if (layer.type == 'image')
+            IconButton(
+              tooltip: 'Crop photo layer',
+              onPressed: () => _cropSelectedPhoto(layer.id),
+              icon: const Icon(Icons.crop_rounded, size: 19),
+            ),
           IconButton(tooltip: 'Duplicate layer', onPressed: _duplicateSelected, icon: const Icon(Icons.copy_rounded, size: 19)),
           IconButton(tooltip: 'Send backward', onPressed: () => _moveLayer(false), icon: const Icon(Icons.flip_to_back_rounded, size: 20)),
           IconButton(tooltip: 'Bring forward', onPressed: () => _moveLayer(true), icon: const Icon(Icons.flip_to_front_rounded, size: 20)),
