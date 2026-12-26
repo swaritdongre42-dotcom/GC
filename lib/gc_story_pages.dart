@@ -121,20 +121,21 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
     final ownGroup = _groups.indexWhere((group) => group.userId == widget.currentUserId);
     final otherGroups = _groups.where((group) => group.userId != widget.currentUserId).toList(growable: false);
     return SizedBox(
-      height: 120,
+      height: 136,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 7, 18, 6),
           child: Row(children: [
             const Text('Stories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
             const Spacer(),
-            if (_error != null)
-              IconButton(
-                tooltip: 'Refresh stories',
-                visualDensity: VisualDensity.compact,
-                onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded, size: 18, color: _storyLilac),
-              ),
+            IconButton(
+              tooltip: 'Refresh stories',
+              visualDensity: VisualDensity.compact,
+              onPressed: _loading ? null : _load,
+              icon: _loading
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: _storyLilac))
+                  : const Icon(Icons.refresh_rounded, size: 18, color: _storyLilac),
+            ),
           ]),
         ),
         Expanded(
@@ -797,10 +798,17 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
   final Map<int, Offset> _textPositions = {};
   final Map<int, List<Offset>> _stickerPositions = {};
   final Map<int, List<_GCStoryStroke>> _strokes = {};
+  final Map<int, List<List<_GCStoryStroke>>> _strokeUndo = {};
+  final Map<int, List<List<_GCStoryStroke>>> _strokeRedo = {};
+  final Map<int, int> _storyTints = {};
+  final FocusNode _captionFocus = FocusNode();
   int _index = 0;
   int _textColor = 0xFFFFFFFF;
   int _brushColor = 0xFFFFFFFF;
   double _brushWidth = .012;
+  double _textSize = 19;
+  bool _textBold = true;
+  bool _textBackgroundEnabled = true;
   bool _drawMode = false;
   bool _busy = false;
   int _uploadIndex = 0;
@@ -820,6 +828,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
     for (final controller in _captions) {
       controller.dispose();
     }
+    _captionFocus.dispose();
     super.dispose();
   }
 
@@ -866,12 +875,80 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
 
   void _startStroke(DragStartDetails details, Size size) {
     final strokes = List<_GCStoryStroke>.from(_strokes[_index] ?? const []);
+    _strokeUndo.putIfAbsent(_index, () => <List<_GCStoryStroke>>[]).add(List.of(strokes));
+    _strokeRedo.putIfAbsent(_index, () => <List<_GCStoryStroke>>[]).clear();
     strokes.add(_GCStoryStroke(
       color: _brushColor,
       width: _brushWidth,
       points: [_normalizedDrawingPoint(details.localPosition, size)],
     ));
     setState(() => _strokes[_index] = strokes);
+  }
+
+  void _undoStroke() {
+    final history = _strokeUndo[_index];
+    if (history == null || history.isEmpty || _busy) return;
+    final current = List<_GCStoryStroke>.from(_strokes[_index] ?? const []);
+    _strokeRedo.putIfAbsent(_index, () => <List<_GCStoryStroke>>[]).add(current);
+    setState(() => _strokes[_index] = history.removeLast());
+  }
+
+  void _redoStroke() {
+    final history = _strokeRedo[_index];
+    if (history == null || history.isEmpty || _busy) return;
+    final current = List<_GCStoryStroke>.from(_strokes[_index] ?? const []);
+    _strokeUndo.putIfAbsent(_index, () => <List<_GCStoryStroke>>[]).add(current);
+    setState(() => _strokes[_index] = history.removeLast());
+  }
+
+  void _cycleStoryTint() {
+    const tints = <int>[
+      0x00000000, 0x334A148C, 0x33AD1457,
+      0x333F51B5, 0x3326A69A, 0x33F9A825,
+    ];
+    final current = _storyTints[_index] ?? tints.first;
+    final next = (tints.indexOf(current) + 1) % tints.length;
+    setState(() => _storyTints[_index] = tints[next]);
+  }
+
+  Future<void> _openStickerPicker() async {
+    const stickers = <String>[
+      '✨','💜','🌙','🫶','🎉','🌸','❤️','🦋','⭐','☁️','🌷','🍓',
+      '🧸','🎧','🪩','💫','🥹','😂','😍','🔥','🪻','🌈','☀️','🖤',
+    ];
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _storySurface,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Expanded(child: Text('Stickers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close_rounded)),
+            ]),
+            const SizedBox(height: 8),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: stickers.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 6, mainAxisSpacing: 8, crossAxisSpacing: 8,
+              ),
+              itemBuilder: (context, index) => InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () {
+                  _addSticker(stickers[index]);
+                  Navigator.pop(sheetContext);
+                },
+                child: Center(child: Text(stickers[index], style: const TextStyle(fontSize: 28))),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   void _extendStroke(DragUpdateDetails details, Size size) {
@@ -910,6 +987,9 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
             'type': 'text',
             'text': caption,
             'color': _textColor,
+            'fontSize': _textSize,
+            'bold': _textBold,
+            'backgroundColor': _textBackgroundEnabled ? 0x66000000 : 0x00000000,
             'x': position.dx,
             'y': position.dy,
           });
@@ -927,6 +1007,8 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
             'y': position.dy,
           });
         }
+        final tint = _storyTints[i] ?? 0;
+        if (tint != 0) overlays.add({'type': 'tint', 'color': tint});
         final strokes = _strokes[i] ?? const <_GCStoryStroke>[];
         overlays.addAll(strokes.map((stroke) => stroke.toOverlay()));
         final story = await GCStoryBackend.createStory(
@@ -957,284 +1039,350 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
+    final screen = MediaQuery.sizeOf(context);
     return Scaffold(
       backgroundColor: _storyBackground,
-      appBar: AppBar(
-        backgroundColor: _storyBackground,
-        title: Text('Story ${_index + 1} of ${widget.media.length}'),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : _publish,
-            child: _busy
-                ? Text('$_uploadIndex/${widget.media.length}', style: const TextStyle(color: _storyLilac))
-                : const Text('Share', style: TextStyle(color: _storyLilac, fontWeight: FontWeight.w800)),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: SafeArea(
         child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 8, 6),
+            child: Row(children: [
+              IconButton(
+                tooltip: 'Close editor',
+                onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+                icon: const Icon(Icons.close_rounded),
+              ),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Create story', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  Text(
+                    widget.media.length > 1
+                        ? (_index + 1).toString() + ' of ' + widget.media.length.toString() + ' · 24-hour Story'
+                        : '24-hour Story',
+                    style: const TextStyle(fontSize: 10, color: Colors.white54),
+                  ),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'Undo drawing',
+                onPressed: _busy || (_strokeUndo[_index]?.isEmpty ?? true) ? null : _undoStroke,
+                icon: const Icon(Icons.undo_rounded),
+              ),
+              IconButton(
+                tooltip: 'Redo drawing',
+                onPressed: _busy || (_strokeRedo[_index]?.isEmpty ?? true) ? null : _redoStroke,
+                icon: const Icon(Icons.redo_rounded),
+              ),
+              const SizedBox(width: 4),
+              FilledButton(
+                onPressed: _busy ? null : _publish,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _storyLilac,
+                  foregroundColor: const Color(0xFF1A1026),
+                  padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
+                ),
+                child: _busy
+                    ? Text(_uploadIndex.toString() + '/' + widget.media.length.toString())
+                    : const Text('Share', style: TextStyle(fontWeight: FontWeight.w900)),
+              ),
+            ]),
+          ),
           Expanded(
             child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width - 42, maxHeight: MediaQuery.sizeOf(context).height * .62),
-                child: AspectRatio(
-                  aspectRatio: 9 / 16,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final textPosition = _textPositions[_index] ?? const Offset(0.5, 0.76);
-                        final stickers = _stickers[_index] ?? const <String>[];
-                        final stickerPositions = _stickerPositions[_index] ?? const <Offset>[];
-                        final strokesForCurrent = _strokes[_index] ?? const <_GCStoryStroke>[];
-                        return Stack(fit: StackFit.expand, children: [
-                          _StoryDraftPreview(
-                            key: ValueKey('story-draft-$_index'),
-                            media: _current,
-                            croppedImage: _croppedImages[_index],
-                          ),
-                          if (_caption.text.trim().isNotEmpty)
-                            Positioned(
-                              left: constraints.maxWidth * textPosition.dx,
-                              top: constraints.maxHeight * textPosition.dy,
-                              child: FractionalTranslation(
-                                translation: const Offset(-0.5, -0.5),
-                                child: GestureDetector(
-                                  onPanUpdate: _busy ? null : (details) {
-                                    setState(() {
-                                      _textPositions[_index] = _clampStoryPosition(
-                                        Offset(
-                                          textPosition.dx + details.delta.dx / constraints.maxWidth,
-                                          textPosition.dy + details.delta.dy / constraints.maxHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) => ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: screen.width - 24,
+                    maxHeight: constraints.maxHeight,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 9 / 16,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: LayoutBuilder(
+                        builder: (context, canvas) {
+                          final textPosition = _textPositions[_index] ?? const Offset(0.5, 0.76);
+                          final stickers = _stickers[_index] ?? const <String>[];
+                          final stickerPositions = _stickerPositions[_index] ?? const <Offset>[];
+                          final strokes = _strokes[_index] ?? const <_GCStoryStroke>[];
+                          final tint = _storyTints[_index] ?? 0;
+                          return Stack(fit: StackFit.expand, children: [
+                            _StoryDraftPreview(
+                              key: ValueKey('story-draft-$_index'),
+                              media: _current,
+                              croppedImage: _croppedImages[_index],
+                            ),
+                            if (tint != 0)
+                              Positioned.fill(child: ColoredBox(color: Color(tint))),
+                            if (_caption.text.trim().isNotEmpty)
+                              Positioned(
+                                left: canvas.maxWidth * textPosition.dx,
+                                top: canvas.maxHeight * textPosition.dy,
+                                child: FractionalTranslation(
+                                  translation: const Offset(-0.5, -0.5),
+                                  child: GestureDetector(
+                                    onPanUpdate: _busy || _drawMode ? null : (details) {
+                                      setState(() {
+                                        _textPositions[_index] = _clampStoryPosition(Offset(
+                                          textPosition.dx + details.delta.dx / canvas.maxWidth,
+                                          textPosition.dy + details.delta.dy / canvas.maxHeight,
+                                        ));
+                                      });
+                                    },
+                                    child: Container(
+                                      constraints: BoxConstraints(maxWidth: canvas.maxWidth - 32),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                      decoration: BoxDecoration(
+                                        color: _textBackgroundEnabled ? Colors.black.withValues(alpha: .40) : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        _caption.text,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: Color(_textColor),
+                                          fontSize: _textSize,
+                                          fontWeight: _textBold ? FontWeight.w900 : FontWeight.w500,
+                                          shadows: const [Shadow(color: Colors.black87, blurRadius: 8)],
                                         ),
-                                      );
-                                    });
-                                  },
-                                  child: Container(
-                                    constraints: BoxConstraints(maxWidth: constraints.maxWidth - 32),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: .34),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.white24),
+                                      ),
                                     ),
-                                    child: Text(_caption.text,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: Color(_textColor), fontSize: 19, fontWeight: FontWeight.w800,
-                                        shadows: const [Shadow(color: Colors.black87, blurRadius: 7)])),
                                   ),
                                 ),
                               ),
-                            ),
-                          for (var stickerIndex = 0; stickerIndex < stickers.length; stickerIndex++)
-                            Positioned(
-                              left: constraints.maxWidth * (stickerIndex < stickerPositions.length
-                                  ? stickerPositions[stickerIndex].dx : 0.5),
-                              top: constraints.maxHeight * (stickerIndex < stickerPositions.length
-                                  ? stickerPositions[stickerIndex].dy : 0.35),
-                              child: FractionalTranslation(
-                                translation: const Offset(-0.5, -0.5),
+                            for (var stickerIndex = 0; stickerIndex < stickers.length; stickerIndex++)
+                              Positioned(
+                                left: canvas.maxWidth * (stickerIndex < stickerPositions.length
+                                    ? stickerPositions[stickerIndex].dx : 0.5),
+                                top: canvas.maxHeight * (stickerIndex < stickerPositions.length
+                                    ? stickerPositions[stickerIndex].dy : 0.35),
+                                child: FractionalTranslation(
+                                  translation: const Offset(-0.5, -0.5),
+                                  child: GestureDetector(
+                                    onPanUpdate: _busy || _drawMode ? null : (details) {
+                                      setState(() {
+                                        final next = [...(_stickerPositions[_index] ?? const <Offset>[])];
+                                        while (next.length < stickers.length) {
+                                          next.add(const Offset(0.5, 0.35));
+                                        }
+                                        final current = next[stickerIndex];
+                                        next[stickerIndex] = _clampStoryPosition(Offset(
+                                          current.dx + details.delta.dx / canvas.maxWidth,
+                                          current.dy + details.delta.dy / canvas.maxHeight,
+                                        ));
+                                        _stickerPositions[_index] = next;
+                                      });
+                                    },
+                                    child: Text(stickers[stickerIndex], style: const TextStyle(fontSize: 36)),
+                                  ),
+                                ),
+                              ),
+                            if (strokes.isNotEmpty)
+                              Positioned.fill(
+                                child: IgnorePointer(child: CustomPaint(painter: _GCStoryStrokePainter(strokes))),
+                              ),
+                            if (_drawMode)
+                              Positioned.fill(
                                 child: GestureDetector(
-                                  onPanUpdate: _busy ? null : (details) {
-                                    setState(() {
-                                      final next = [...(_stickerPositions[_index] ?? const <Offset>[])];
-                                      while (next.length < stickers.length) {
-                                        next.add(const Offset(0.5, 0.35));
-                                      }
-                                      final current = next[stickerIndex];
-                                      next[stickerIndex] = _clampStoryPosition(Offset(
-                                        current.dx + details.delta.dx / constraints.maxWidth,
-                                        current.dy + details.delta.dy / constraints.maxHeight,
-                                      ));
-                                      _stickerPositions[_index] = next;
-                                    });
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black26,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.white24),
-                                    ),
-                                    child: Text(stickers[stickerIndex], style: const TextStyle(fontSize: 33)),
-                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanStart: _busy ? null : (details) => _startStroke(details, canvas.biggest),
+                                  onPanUpdate: _busy ? null : (details) => _extendStroke(details, canvas.biggest),
+                                  child: const SizedBox.expand(),
                                 ),
                               ),
-                            ),
-                          if (strokesForCurrent.isNotEmpty)
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _GCStoryStrokePainter(strokesForCurrent),
-                                ),
-                              ),
-                            ),
-                          if (_drawMode)
-                            Positioned.fill(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onPanStart: _busy ? null : (details) =>
-                                    _startStroke(details, constraints.biggest),
-                                onPanUpdate: _busy ? null : (details) =>
-                                    _extendStroke(details, constraints.biggest),
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          if (_busy)
-                            ColoredBox(
-                              color: Colors.black54,
-                              child: Center(
-                                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            if (_busy)
+                              ColoredBox(
+                                color: Colors.black54,
+                                child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                                   const CircularProgressIndicator(color: _storyLilac),
                                   const SizedBox(height: 12),
-                                  Text('Sharing ${_uploadIndex + 1} of ${widget.media.length}'),
-                                ]),
+                                  Text('Sharing ' + (_uploadIndex + 1).toString() + ' of ' + widget.media.length.toString()),
+                                ])),
                               ),
-                            ),
-                        ]);
-                      },
+                          ]);
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                if (!_current.isVideo)
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _cropCurrent,
-                    icon: const Icon(Icons.crop_rounded, size: 17),
-                    label: const Text('Crop 9:16'),
-                  ),
-                const Spacer(),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => setState(() => _drawMode = !_drawMode),
-                  icon: Icon(_drawMode ? Icons.done_rounded : Icons.draw_rounded, size: 17),
-                  label: Text(_drawMode ? 'Done' : 'Draw'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _drawMode ? _storyLilac : Colors.white70,
-                    side: BorderSide(color: _drawMode ? _storyLilac : Colors.white24),
-                  ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screen.height * .34),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    _storyTool(Icons.text_fields_rounded, 'Text', () => _captionFocus.requestFocus()),
+                    _storyTool(Icons.emoji_emotions_outlined, 'Stickers', _openStickerPicker),
+                    _storyTool(_drawMode ? Icons.done_rounded : Icons.draw_rounded, _drawMode ? 'Done' : 'Draw',
+                      () => setState(() => _drawMode = !_drawMode), active: _drawMode),
+                    _storyTool(Icons.palette_outlined, 'Filter', _cycleStoryTint),
+                    if (!_current.isVideo)
+                      _storyTool(Icons.crop_rounded, 'Crop', _cropCurrent),
+                    _storyTool(Icons.undo_rounded, 'Undo', _undoStroke,
+                      enabled: !_busy && (_strokeUndo[_index]?.isNotEmpty ?? false)),
+                    _storyTool(Icons.redo_rounded, 'Redo', _redoStroke,
+                      enabled: !_busy && (_strokeRedo[_index]?.isNotEmpty ?? false)),
+                  ]),
                 ),
-              ]),
-              if (_drawMode) ...[
-                const SizedBox(height: 8),
-                Row(children: [
-                  const Text('Brush', style: TextStyle(color: Colors.white54, fontSize: 11)),
-                  const SizedBox(width: 8),
-                  for (final width in const [.007, .012, .02])
-                    GestureDetector(
-                      onTap: _busy ? null : () => setState(() => _brushWidth = width),
-                      child: Container(
-                        width: 28, height: 28,
-                        margin: const EdgeInsets.only(right: 5),
-                        decoration: BoxDecoration(
-                          color: _brushWidth == width ? _storyPurple.withValues(alpha: .28) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _brushWidth == width ? _storyLilac : Colors.white12),
-                        ),
-                        child: Center(
+                if (_drawMode) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    const Text('Brush', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                    Expanded(
+                      child: Slider(
+                        value: _brushWidth,
+                        min: .004,
+                        max: .03,
+                        onChanged: _busy ? null : (value) => setState(() => _brushWidth = value),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Clear drawing',
+                      onPressed: _busy || (_strokes[_index]?.isEmpty ?? true)
+                          ? null
+                          : () => setState(() {
+                              _strokeUndo.putIfAbsent(_index, () => <List<_GCStoryStroke>>[])
+                                  .add(List.of(_strokes[_index] ?? const []));
+                              _strokeRedo[_index]?.clear();
+                              _strokes.remove(_index);
+                            }),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                    ),
+                  ]),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      for (final color in const [0xFFFFFFFF,0xFFFFB3D1,0xFFD8B4FE,0xFFB8F4E3,0xFFFFD166,0xFF111111])
+                        GestureDetector(
+                          onTap: _busy ? null : () => setState(() => _brushColor = color),
                           child: Container(
-                            width: 18, height: (width * 1000).clamp(3, 12).toDouble(),
-                            decoration: BoxDecoration(color: Color(_brushColor), shape: BoxShape.circle),
+                            width: 24, height: 24,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: Color(color),
+                              border: Border.all(color: _brushColor == color ? _storyLilac : Colors.white38,
+                                width: _brushColor == color ? 3 : 1),
+                            ),
                           ),
                         ),
+                    ],
+                  ),
+                ],
+                if (_caption.text.trim().isNotEmpty || _captionFocus.hasFocus) ...[
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    const Text('Text size', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                    Expanded(
+                      child: Slider(
+                        value: _textSize,
+                        min: 14,
+                        max: 38,
+                        onChanged: _busy ? null : (value) => setState(() => _textSize = value),
                       ),
                     ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: _busy || (_strokes[_index]?.isEmpty ?? true)
-                        ? null
-                        : () => setState(() => _strokes.remove(_index)),
-                    child: const Text('Clear'),
-                  ),
-                ]),
-                const SizedBox(height: 6),
+                    IconButton(
+                      tooltip: _textBold ? 'Use regular text' : 'Use bold text',
+                      onPressed: _busy ? null : () => setState(() => _textBold = !_textBold),
+                      icon: Icon(Icons.format_bold_rounded,
+                        color: _textBold ? _storyLilac : Colors.white54),
+                    ),
+                    IconButton(
+                      tooltip: _textBackgroundEnabled ? 'Remove text background' : 'Add text background',
+                      onPressed: _busy ? null : () => setState(() => _textBackgroundEnabled = !_textBackgroundEnabled),
+                      icon: Icon(Icons.format_color_fill_rounded,
+                        color: _textBackgroundEnabled ? _storyLilac : Colors.white54),
+                    ),
+                  ]),
+                ],
                 Row(children: [
-                  const Text('Ink', style: TextStyle(color: Colors.white54, fontSize: 11)),
-                  const SizedBox(width: 10),
-                  for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166, 0xFF111111])
-                    GestureDetector(
-                      onTap: _busy ? null : () => setState(() => _brushColor = color),
-                      child: Container(
-                        width: 22, height: 22,
-                        margin: const EdgeInsets.only(right: 7),
-                        decoration: BoxDecoration(
-                          color: Color(color), shape: BoxShape.circle,
-                          border: Border.all(color: _brushColor == color ? _storyLilac : Colors.white38, width: _brushColor == color ? 3 : 1),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey('story-caption-$_index'),
+                      controller: _caption,
+                      focusNode: _captionFocus,
+                      enabled: !_busy,
+                      maxLength: 300,
+                      maxLines: 2,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'Add text to your Story…',
+                        counterText: '',
+                        filled: true,
+                        fillColor: _storySurface,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
-                ]),
-              ] else
-                Row(children: [
-                  const Text('Text colour', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                  ),
                   const SizedBox(width: 8),
-                  for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFB8F4E3, 0xFFFFD166])
-                    GestureDetector(
-                      onTap: _busy ? null : () => setState(() => _textColor = color),
-                      child: Container(
-                        width: 20, height: 20,
-                        margin: const EdgeInsets.only(left: 5),
-                        decoration: BoxDecoration(
-                          color: Color(color), shape: BoxShape.circle,
-                          border: Border.all(color: _textColor == color ? _storyPurple : Colors.white38, width: _textColor == color ? 3 : 1),
-                        ),
-                      ),
-                    ),
-                ]),
-              const SizedBox(height: 10),
-              TextField(
-                key: ValueKey('story-caption-$_index'),
-                controller: _caption,
-                enabled: !_busy,
-                maxLength: 700,
-                maxLines: 2,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: 'Add text to this story…',
-                  counterText: '',
-                  filled: true,
-                  fillColor: _storySurface,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                ),
-              ),
-              const SizedBox(height: 7),
-              Row(children: [
-                const Text('Stickers', style: TextStyle(color: Colors.white54, fontSize: 11)),
-                const SizedBox(width: 10),
-                for (final emoji in const ['✨', '💜', '🌙', '🫶', '🎉', '🌸'])
                   IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _busy ? null : () => _addSticker(emoji),
-                    icon: Text(emoji, style: const TextStyle(fontSize: 22)),
+                    tooltip: 'Text colour',
+                    onPressed: _busy ? null : () {
+                      const colors = [0xFFFFFFFF,0xFFFFB3D1,0xFFD8B4FE,0xFFB8F4E3,0xFFFFD166];
+                      final colorIndex = colors.indexOf(_textColor);
+                      setState(() => _textColor = colors[(colorIndex + 1) % colors.length]);
+                    },
+                    icon: Icon(Icons.format_color_text_rounded, color: Color(_textColor)),
                   ),
-                const Spacer(),
+                ]),
                 if (widget.media.length > 1)
-                  TextButton(
-                    onPressed: _busy ? null : () => setState(() => _index = (_index + 1) % widget.media.length),
-                    child: const Text('Next media'),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(children: [
+                      Text('Media ' + (_index + 1).toString() + '/' + widget.media.length.toString(),
+                        style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => setState(() => _index = (_index + 1) % widget.media.length),
+                        icon: const Icon(Icons.navigate_next_rounded),
+                        label: const Text('Next'),
+                      ),
+                    ]),
                   ),
-              ]),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8A9A), fontSize: 12)),
+                  ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Drag text and stickers on the canvas. Draw supports brush size, colour, undo and redo.',
+                  style: TextStyle(color: Colors.white38, fontSize: 10.5),
                 ),
-              const SizedBox(height: 2),
-              const Text('Drag text and stickers to position them, or use Draw for freehand ink. Stories disappear after 24 hours, and only people allowed to view your profile can see them.',
-                style: TextStyle(color: Colors.white38, fontSize: 10.5)),
-            ]),
+              ]),
+            ),
           ),
         ]),
       ),
     );
   }
+
+  Widget _storyTool(IconData icon, String label, VoidCallback onPressed, {
+    bool active = false,
+    bool enabled = true,
+  }) => Padding(
+    padding: const EdgeInsets.only(right: 7),
+    child: ActionChip(
+      avatar: Icon(icon, size: 17, color: active ? _storyBackground : _storyLilac),
+      label: Text(label),
+      onPressed: _busy || !enabled ? null : onPressed,
+      backgroundColor: active ? _storyLilac : _storySurface,
+      labelStyle: TextStyle(
+        color: active ? _storyBackground : Colors.white,
+        fontWeight: FontWeight.w700,
+        fontSize: 11,
+      ),
+      side: BorderSide(color: active ? _storyLilac : Colors.white12),
+    ),
+  );
 }
 
 class _StoryDraftPreview extends StatefulWidget {
@@ -1664,6 +1812,13 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
         .toList(growable: false);
     return LayoutBuilder(
       builder: (context, constraints) => Stack(children: [
+        for (final overlay in story.overlays)
+          if (overlay['type'] == 'tint')
+            Positioned.fill(
+              child: ColoredBox(
+                color: Color((overlay['color'] as num?)?.toInt() ?? 0x00000000),
+              ),
+            ),
         if (strokes.isNotEmpty)
           Positioned.fill(
             child: CustomPaint(painter: _GCStoryStrokePainter(strokes)),
@@ -1683,14 +1838,17 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                       child: Container(
                         constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(
+                          color: Color((overlay['backgroundColor'] as num?)?.toInt() ?? 0x66000000),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         child: Text(
                           overlay['text'] as String? ?? '',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
+                            fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 19).clamp(12.0, 44.0),
+                            fontWeight: overlay['bold'] == false ? FontWeight.w500 : FontWeight.w800,
                             shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
                           ),
                         ),
