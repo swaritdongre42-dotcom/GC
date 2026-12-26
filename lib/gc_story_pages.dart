@@ -1841,9 +1841,9 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
               final widthFactor = ((overlay['width'] as num?)?.toDouble() ?? .48)
                   .clamp(.08, .92).toDouble();
               final scale = ((overlay['scale'] as num?)?.toDouble() ?? 1)
-                  .clamp(.15, 3.2);
+                  .clamp(.15, 3.2).toDouble();
               final aspectRatio = ((overlay['aspectRatio'] as num?)?.toDouble() ?? 1)
-                  .clamp(.15, 5.0);
+                  .clamp(.15, 5.0).toDouble();
               final width = constraints.maxWidth * widthFactor * scale;
               return Positioned(
                 left: (constraints.maxWidth * ((overlay['x'] as num?)?.toDouble() ?? .5))
@@ -1886,7 +1886,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                         : Container(
                             constraints: BoxConstraints(
                               maxWidth: constraints.maxWidth *
-                                  ((overlay['width'] as num?)?.toDouble() ?? .78).clamp(.1, .95),
+                                  ((overlay['width'] as num?)?.toDouble() ?? .78).clamp(.1, .95).toDouble(),
                             ),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             decoration: BoxDecoration(
