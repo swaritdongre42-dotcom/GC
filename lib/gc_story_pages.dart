@@ -121,7 +121,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
     final ownGroup = _groups.indexWhere((group) => group.userId == widget.currentUserId);
     final otherGroups = _groups.where((group) => group.userId != widget.currentUserId).toList(growable: false);
     return SizedBox(
-      height: 112,
+      height: 120,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 7, 18, 6),
