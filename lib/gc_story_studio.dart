@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -22,6 +23,8 @@ class GCStoryStudioPage extends StatefulWidget {
 
 class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   late final List<_StoryDraft> _drafts;
+  late final bool _photoCollageMode;
+  bool _initialLayersLoading = false;
   int _pageIndex = 0;
   String? _selectedLayerId;
   bool _drawMode = false;
@@ -50,7 +53,67 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   @override
   void initState() {
     super.initState();
-    _drafts = List.generate(widget.media.length, (_) => _StoryDraft());
+    _photoCollageMode = widget.media.isNotEmpty && widget.media.every((item) => !item.isVideo);
+    _drafts = List.generate(_photoCollageMode ? 1 : widget.media.length, (_) => _StoryDraft());
+    if (_photoCollageMode) {
+      _drafts.first.useGradientBackground = true;
+      _initialLayersLoading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialPhotoLayers());
+    }
+  }
+
+  Future<void> _loadInitialPhotoLayers() async {
+    final draft = _drafts.first;
+    for (var index = 0; index < widget.media.length && index < 8; index++) {
+      final item = widget.media[index];
+      try {
+        final bytes = await item.file.readAsBytes();
+        if (!mounted) return;
+        if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) continue;
+        final ratio = item.asset.width > 0 && item.asset.height > 0
+            ? item.asset.width / item.asset.height
+            : 1.0;
+        final layer = _StoryLayer(
+          id: 'source-$index',
+          type: 'image',
+          imageBytes: bytes,
+          extension: item.extension,
+          mimeType: item.mimeType,
+          aspectRatio: ratio.clamp(.15, 5.0).toDouble(),
+          x: index == 0 ? .5 : .5 + (index.isEven ? -.08 : .08),
+          y: index == 0 ? .5 : .5 + (index.isEven ? .07 : -.07),
+          width: index == 0 ? .72 : .43,
+          rotation: index == 0 ? 0 : (index.isEven ? -.06 : .06),
+        );
+        draft.layers.add(layer);
+        if (mounted) setState(() => _selectedLayerId = layer.id);
+      } catch (_) {
+        _message('One selected photo could not be loaded.');
+      }
+    }
+    if (mounted) setState(() => _initialLayersLoading = false);
+  }
+
+  Future<Uint8List> _buildGradientBackground() async {
+    const width = 720;
+    const height = 1280;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF24164A), Color(0xFF65418A), Color(0xFFB36B91), Color(0xFF202A50)],
+        stops: [0, .36, .72, 1],
+      ).createShader(const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), paint);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(width, height);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    if (data == null) throw StateError('Could not create the Story background.');
+    return data.buffer.asUint8List();
   }
 
   void _selectLayer(String? id) {
@@ -131,33 +194,11 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 
   Future<void> _addText() async {
-    final controller = TextEditingController();
     final value = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _studioPanel,
-        title: const Text('Add text'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 300,
-          maxLines: 4,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(
-            hintText: 'Write something…',
-            hintStyle: TextStyle(color: Colors.white38),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+      useRootNavigator: true,
+      builder: (_) => const _StoryTextDialog(),
     );
-    controller.dispose();
     if (!mounted || value == null || value.isEmpty) return;
     _addLayer(_StoryLayer(
       id: _newId(),
@@ -225,7 +266,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 
   Future<void> _cropBackground() async {
-    final media = widget.media[_pageIndex];
+    final media = widget.media[_photoCollageMode ? 0 : _pageIndex];
     if (_publishing || media.isVideo) return;
     try {
       final source = _draft.croppedBackground ?? await media.file.readAsBytes();
@@ -291,28 +332,11 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   Future<void> _editTextLayer(String id) async {
     final index = _draft.layers.indexWhere((layer) => layer.id == id);
     if (index < 0 || _draft.layers[index].type != 'text') return;
-    final controller = TextEditingController(text: _draft.layers[index].text);
     final value = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _studioPanel,
-        title: const Text('Edit text'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 300,
-          maxLines: 4,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(hintText: 'Write something…'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Save')),
-        ],
-      ),
+      useRootNavigator: true,
+      builder: (_) => _StoryTextDialog(initialText: _draft.layers[index].text, actionLabel: 'Save'),
     );
-    controller.dispose();
     if (!mounted || value == null || value.isEmpty) return;
     final currentIndex = _draft.layers.indexWhere((layer) => layer.id == id);
     if (currentIndex < 0) return;
@@ -465,13 +489,15 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     final createdStories = <GCStoryItem>[];
     var pendingLayerPaths = <String>[];
     try {
-      for (var index = 0; index < widget.media.length; index++) {
+      for (var index = 0; index < _drafts.length; index++) {
         final media = widget.media[index];
         if (media.isVideo && media.asset.duration > 60) {
           throw StateError('Story videos must be 60 seconds or shorter. Trim the video before sharing.');
         }
         final draft = _drafts[index];
-        final backgroundBytes = draft.croppedBackground ?? await media.file.readAsBytes();
+        final backgroundBytes = draft.useGradientBackground
+            ? await _buildGradientBackground()
+            : draft.croppedBackground ?? await media.file.readAsBytes();
         if (backgroundBytes.isEmpty || backgroundBytes.length > 50 * 1024 * 1024) {
           throw StateError('Each Story background must be smaller than 50 MB.');
         }
@@ -519,8 +545,8 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
         }
         final story = await GCStoryBackend.createStory(
           bytes: backgroundBytes,
-          extension: draft.croppedBackground != null ? 'jpg' : media.extension,
-          mimeType: draft.croppedBackground != null ? 'image/jpeg' : media.mimeType,
+          extension: draft.useGradientBackground ? 'png' : draft.croppedBackground != null ? 'jpg' : media.extension,
+          mimeType: draft.useGradientBackground ? 'image/png' : draft.croppedBackground != null ? 'image/jpeg' : media.mimeType,
           caption: '',
           overlays: overlays,
         );
@@ -741,11 +767,23 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                 builder: (context, canvasConstraints) {
                   final size = canvasConstraints.biggest;
                   return Stack(fit: StackFit.expand, children: [
-                    _StoryStudioBackground(
-                      key: ValueKey('studio-bg-$_pageIndex'),
-                      media: media,
-                      croppedBytes: _draft.croppedBackground,
-                    ),
+                    if (_draft.useGradientBackground)
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF24164A), Color(0xFF65418A), Color(0xFFB36B91), Color(0xFF202A50)],
+                            stops: [0, .36, .72, 1],
+                          ),
+                        ),
+                      )
+                    else
+                      _StoryStudioBackground(
+                        key: ValueKey('studio-bg-$_pageIndex'),
+                        media: media,
+                        croppedBytes: _draft.croppedBackground,
+                      ),
                     if (_draft.tint != 0)
                       Positioned.fill(child: ColoredBox(color: Color(_draft.tint))),
                     for (final layer in _draft.layers) _buildLayer(layer, size),
@@ -761,6 +799,10 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                           onPanUpdate: _publishing ? null : (details) => _extendStroke(details, size),
                           child: const SizedBox.expand(),
                         ),
+                      ),
+                    if (_initialLayersLoading)
+                      const Positioned.fill(
+                        child: ColoredBox(color: Color(0x55000000), child: Center(child: CircularProgressIndicator(color: _studioAccent))),
                       ),
                     if (_publishing)
                       const Positioned.fill(
@@ -833,7 +875,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
               onPressed: _publishing || _strokeRedo.isEmpty ? null : _redoDrawing,
               icon: const Icon(Icons.redo_rounded, size: 20),
             ),
-            for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFFFD166])
+            for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFFFD166, 0xFF80DEEA, 0xFF80CBC4, 0xFFA5D6A7, 0xFFFFAB91, 0xFFEF9A9A, 0xFFCE93D8, 0xFF9FA8DA, 0xFF90CAF9, 0xFF64B5F6, 0xFF4DB6AC, 0xFFFFF176, 0xFFFF8A65, 0xFFF48FB1, 0xFFB0BEC5])
               GestureDetector(
                 onTap: () => setState(() => _brushColor = color),
                 child: Container(
@@ -849,7 +891,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
               ),
           ]),
         ),
-      if (widget.media.length > 1)
+      if (widget.media.length > 1 && !_photoCollageMode)
         SizedBox(
           height: 44,
           child: ListView.separated(
@@ -972,11 +1014,68 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 }
 
+
+class _StoryTextDialog extends StatefulWidget {
+  final String initialText;
+  final String actionLabel;
+  const _StoryTextDialog({this.initialText = '', this.actionLabel = 'Add'});
+
+  @override
+  State<_StoryTextDialog> createState() => _StoryTextDialogState();
+}
+
+class _StoryTextDialogState extends State<_StoryTextDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: _studioPanel,
+      title: Text(widget.initialText.isEmpty ? 'Add text' : 'Edit text'),
+      content: TextField(
+        controller: _controller,
+        autofocus: false,
+        maxLength: 300,
+        maxLines: 4,
+        style: const TextStyle(color: Colors.white),
+        decoration: const InputDecoration(
+          hintText: 'Write something…',
+          hintStyle: TextStyle(color: Colors.white38),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Navigator.of(context).pop();
+        }, child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Navigator.of(context).pop(_controller.text.trim());
+        }, child: Text(widget.actionLabel)),
+      ],
+    );
+  }
+}
+
 class _StoryDraft {
   Uint8List? croppedBackground;
   final List<_StoryLayer> layers = [];
   List<_StoryStroke> strokes = [];
   int tint = 0;
+  bool useGradientBackground = false;
 }
 
 class _StoryLayer {
