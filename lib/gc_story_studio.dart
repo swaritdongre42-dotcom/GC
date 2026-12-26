@@ -966,7 +966,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
           Expanded(
             flex: 2,
             child: FilledButton.icon(
-              onPressed: _publishing ? null : _publish,
+              onPressed: _publishing || _initialLayersLoading ? null : _publish,
               style: FilledButton.styleFrom(
                 backgroundColor: _studioAccent,
                 foregroundColor: _studioBg,
@@ -1070,7 +1070,6 @@ class _StoryTextDialogState extends State<_StoryTextDialog> {
 
   @override
   void dispose() {
-    FocusManager.instance.primaryFocus?.unfocus();
     _controller.dispose();
     super.dispose();
   }
