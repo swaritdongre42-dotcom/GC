@@ -95,7 +95,7 @@ class _GCContentPageState extends State<GCContentPage> {
       Positioned(
         top: 6,
         left: 14,
-        right: 156,
+        right: 204,
         child: Container(
           height: 42,
           padding: const EdgeInsets.all(3),
@@ -114,6 +114,11 @@ class _GCContentPageState extends State<GCContentPage> {
         top: 0,
         right: 8,
         child: Row(children: [
+          IconButton(
+            tooltip: 'Refresh reels',
+            onPressed: () => setState(() => _refreshKey++),
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+          ),
           IconButton(tooltip: 'Search content', onPressed: () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
               GCContentSearchPage(currentUserId: widget.currentUserId)));
@@ -792,7 +797,8 @@ class _GCContentFeedState extends State<GCContentFeed> {
     // handle scrolling and size this list to its contents.
     final embedded = widget.profileId != null;
     if (_loading) {
-      return ListView(
+      final loadingList = ListView(
+        physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: const [
           _GCContentCardSkeleton(),
@@ -802,11 +808,12 @@ class _GCContentFeedState extends State<GCContentFeed> {
           _GCContentCardSkeleton(),
         ],
       );
+      return embedded ? loadingList : RefreshIndicator(onRefresh: _load, child: loadingList);
     }
     if (_error != null) {
       final list = ListView(
         shrinkWrap: embedded,
-        physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
         children: [const SizedBox(height: 120), Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Could not load posts. Pull to refresh.\\n$_error', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54))))],
       );
       return embedded ? list : RefreshIndicator(onRefresh: _load, child: list);
@@ -814,7 +821,7 @@ class _GCContentFeedState extends State<GCContentFeed> {
     if (_items.isEmpty) {
       final list = ListView(
         shrinkWrap: embedded,
-        physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
         children: const [
           SizedBox(height: 120),
           Icon(Icons.dynamic_feed_outlined, size: 48, color: _contentAccent),
@@ -828,7 +835,7 @@ class _GCContentFeedState extends State<GCContentFeed> {
     }
     final list = ListView.separated(
       shrinkWrap: embedded,
-      physics: embedded ? const NeverScrollableScrollPhysics() : null,
+      physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
       itemCount: _items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 14),
@@ -1505,6 +1512,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   bool _loading = true;
   String? _error;
   int _activeIndex = 0;
+  int _loadGeneration = 0;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
@@ -1518,6 +1526,7 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final authorIds = widget.followingOnly
@@ -1527,11 +1536,17 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
         contentType: 'reel',
         authorIds: authorIds,
       );
-      if (mounted) setState(() { _reels = rows; _error = null; });
+      if (mounted && generation == _loadGeneration) {
+        setState(() { _reels = rows; _error = null; });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -1548,13 +1563,17 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
         Text('Short videos shared on GC will appear here.', style: TextStyle(color: Colors.white54)),
       ]));
     }
-    return PageView.builder(
-      scrollDirection: Axis.vertical,
-      itemCount: _reels.length,
-      onPageChanged: (index) => setState(() => _activeIndex = index),
-      itemBuilder: (context, index) => _GCReelPlayer(
-        item: _reels[index],
-        isActive: widget.isActive && index == _activeIndex,
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: PageView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        scrollDirection: Axis.vertical,
+        itemCount: _reels.length,
+        onPageChanged: (index) => setState(() => _activeIndex = index),
+        itemBuilder: (context, index) => _GCReelPlayer(
+          item: _reels[index],
+          isActive: widget.isActive && index == _activeIndex,
+        ),
       ),
     );
   }
