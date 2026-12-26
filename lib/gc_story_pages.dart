@@ -1839,7 +1839,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
               final imageUrl = path == null ? null : _overlayImageUrls[path];
               if (imageUrl == null) return const SizedBox.shrink();
               final widthFactor = ((overlay['width'] as num?)?.toDouble() ?? .48)
-                  .clamp(.08, .92);
+                  .clamp(.08, .92).toDouble();
               final scale = ((overlay['scale'] as num?)?.toDouble() ?? 1)
                   .clamp(.15, 3.2);
               final aspectRatio = ((overlay['aspectRatio'] as num?)?.toDouble() ?? 1)
@@ -1875,12 +1875,12 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                 child: Transform.rotate(
                   angle: (overlay['rotation'] as num?)?.toDouble() ?? 0,
                   child: Transform.scale(
-                    scale: ((overlay['scale'] as num?)?.toDouble() ?? 1).clamp(.18, 3.4),
+                    scale: ((overlay['scale'] as num?)?.toDouble() ?? 1).clamp(.18, 3.4).toDouble(),
                     child: overlay['type'] == 'emoji'
                         ? Text(
                             overlay['text'] as String? ?? '✨',
                             style: TextStyle(
-                              fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 54).clamp(14.0, 110.0),
+                              fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 54).clamp(14.0, 110.0).toDouble(),
                             ),
                           )
                         : Container(
@@ -1898,7 +1898,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
-                                fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 19).clamp(12.0, 66.0),
+                                fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 19).clamp(12.0, 66.0).toDouble(),
                                 fontWeight: overlay['bold'] == false ? FontWeight.w500 : FontWeight.w800,
                                 shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
                               ),
