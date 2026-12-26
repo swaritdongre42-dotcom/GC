@@ -719,16 +719,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
     _watchSharedTheme();
   }
 
-  Future<void> _refreshMessages() async {
-    if (!mounted) return;
-    setState(() {
-      messages = GCSocialBackend.watchMessages(widget.conversation.id);
-    });
-    // Let StreamBuilder attach to the new Supabase stream before completing
-    // the refresh gesture.
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-  }
-
   void _onOtherTypingChanged(bool typing) {
     if (!mounted) return;
     otherTypingTimer?.cancel();
@@ -1489,11 +1479,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
         scrolledUnderElevation: 0,
         titleSpacing: 4,
         actions: [
-          IconButton(
-            tooltip: 'Refresh messages',
-            onPressed: _refreshMessages,
-            icon: Icon(Icons.refresh_rounded, color: _accentColor),
-          ),
           IconButton(
             tooltip: 'Chat appearance and details',
             onPressed: _showConversationDetails,
