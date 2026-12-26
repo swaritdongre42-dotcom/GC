@@ -114,11 +114,6 @@ class _GCContentPageState extends State<GCContentPage> {
         top: 0,
         right: 8,
         child: Row(children: [
-          IconButton(
-            tooltip: 'Refresh reels',
-            onPressed: () => setState(() => _refreshKey++),
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-          ),
           IconButton(tooltip: 'Search content', onPressed: () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
               GCContentSearchPage(currentUserId: widget.currentUserId)));
@@ -254,8 +249,6 @@ class _GCDraftsPageState extends State<GCDraftsPage> {
       backgroundColor: _contentBg,
       title: const Text('Drafts'),
       actions: [
-        IconButton(tooltip: 'Refresh drafts', onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh_rounded)),
       ],
     ),
     body: _loading
