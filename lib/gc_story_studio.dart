@@ -24,6 +24,9 @@ class GCStoryStudioPage extends StatefulWidget {
 class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   late final List<_StoryDraft> _drafts;
   late final bool _photoCollageMode;
+  late final TextEditingController _textController;
+  String? _editingTextLayerId;
+  bool _textEditorOpen = false;
   bool _initialLayersLoading = false;
   int _pageIndex = 0;
   String? _selectedLayerId;
@@ -53,6 +56,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   @override
   void initState() {
     super.initState();
+    _textController = TextEditingController();
     _photoCollageMode = widget.media.isNotEmpty && widget.media.every((item) => !item.isVideo);
     _drafts = List.generate(_photoCollageMode ? 1 : widget.media.length, (_) => _StoryDraft());
     if (_photoCollageMode) {
@@ -194,13 +198,30 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     }
   }
 
-  Future<void> _addText() async {
-    final value = await showDialog<String>(
-      context: context,
-      useRootNavigator: true,
-      builder: (_) => const _StoryTextDialog(),
-    );
-    if (!mounted || value == null || value.isEmpty) return;
+  void _addText() {
+    _editingTextLayerId = null;
+    _textController.clear();
+    setState(() => _textEditorOpen = true);
+  }
+
+  void _saveTextLayer() {
+    final value = _textController.text.trim();
+    final editingId = _editingTextLayerId;
+    if (value.isEmpty) {
+      setState(() => _textEditorOpen = false);
+      return;
+    }
+    if (editingId != null) {
+      final index = _draft.layers.indexWhere((layer) => layer.id == editingId);
+      if (index >= 0) {
+        setState(() {
+          _draft.layers[index] = _draft.layers[index].copyWith(text: value);
+          _selectedLayerId = editingId;
+          _textEditorOpen = false;
+        });
+        return;
+      }
+    }
     _addLayer(_StoryLayer(
       id: _newId(),
       type: 'text',
@@ -213,6 +234,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
       backgroundColor: 0x66000000,
       bold: true,
     ));
+    setState(() => _textEditorOpen = false);
   }
 
   Future<void> _openStickers() async {
@@ -330,19 +352,12 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     setState(() {});
   }
 
-  Future<void> _editTextLayer(String id) async {
+  void _editTextLayer(String id) {
     final index = _draft.layers.indexWhere((layer) => layer.id == id);
     if (index < 0 || _draft.layers[index].type != 'text') return;
-    final value = await showDialog<String>(
-      context: context,
-      useRootNavigator: true,
-      builder: (_) => _StoryTextDialog(initialText: _draft.layers[index].text, actionLabel: 'Save'),
-    );
-    if (!mounted || value == null || value.isEmpty) return;
-    final currentIndex = _draft.layers.indexWhere((layer) => layer.id == id);
-    if (currentIndex < 0) return;
-    setState(() => _draft.layers[currentIndex] =
-        _draft.layers[currentIndex].copyWith(text: value));
+    _editingTextLayerId = id;
+    _textController.text = _draft.layers[index].text;
+    setState(() => _textEditorOpen = true);
   }
 
   Future<void> _cropSelectedPhoto(String id) async {
@@ -849,9 +864,49 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     );
   }
 
+  Widget _buildTextEditor() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          const Expanded(
+            child: Text('Text layer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+          IconButton(
+            tooltip: 'Cancel text editing',
+            onPressed: () => setState(() => _textEditorOpen = false),
+            icon: const Icon(Icons.close_rounded, color: Colors.white70),
+          ),
+          FilledButton(
+            onPressed: _publishing ? null : _saveTextLayer,
+            style: FilledButton.styleFrom(backgroundColor: _studioAccent, foregroundColor: _studioBg),
+            child: const Text('Done'),
+          ),
+        ]),
+        TextField(
+          controller: _textController,
+          autofocus: true,
+          maxLength: 300,
+          minLines: 1,
+          maxLines: 3,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+          decoration: InputDecoration(
+            hintText: 'Write something…',
+            hintStyle: const TextStyle(color: Colors.white54),
+            filled: true,
+            fillColor: Colors.white.withValues(alpha: .07),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+            counterStyle: const TextStyle(color: Colors.white38),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _buildBottomPanel() {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (_selectedLayer != null) _buildSelectedLayerTools(),
+      if (_textEditorOpen) _buildTextEditor(),
+      if (!_textEditorOpen && _selectedLayer != null) _buildSelectedLayerTools(),
       if (_drawMode)
         Container(
           padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
@@ -994,6 +1049,12 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 
   @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _studioBg,
@@ -1055,60 +1116,6 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 }
 
-
-class _StoryTextDialog extends StatefulWidget {
-  final String initialText;
-  final String actionLabel;
-  const _StoryTextDialog({this.initialText = '', this.actionLabel = 'Add'});
-
-  @override
-  State<_StoryTextDialog> createState() => _StoryTextDialogState();
-}
-
-class _StoryTextDialogState extends State<_StoryTextDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialText);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: _studioPanel,
-      title: Text(widget.initialText.isEmpty ? 'Add text' : 'Edit text'),
-      content: TextField(
-        controller: _controller,
-        autofocus: false,
-        maxLength: 300,
-        maxLines: 4,
-        style: const TextStyle(color: Colors.white),
-        decoration: const InputDecoration(
-          hintText: 'Write something…',
-          hintStyle: TextStyle(color: Colors.white38),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () {
-          FocusManager.instance.primaryFocus?.unfocus();
-          Navigator.of(context).pop();
-        }, child: const Text('Cancel')),
-        FilledButton(onPressed: () {
-          FocusManager.instance.primaryFocus?.unfocus();
-          Navigator.of(context).pop(_controller.text.trim());
-        }, child: Text(widget.actionLabel)),
-      ],
-    );
-  }
-}
 
 class _StoryDraft {
   Uint8List? croppedBackground;
