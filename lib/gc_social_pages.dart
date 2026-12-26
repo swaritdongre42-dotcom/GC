@@ -1417,15 +1417,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     final isPinned = pinnedMessageIds.contains(message.id);
                     return GestureDetector(
                       key: ValueKey(message.id),
-                      onTap: () => setState(() {
-                        selectedMessageId = selected ? null : message.id;
-                      }),
-                      onLongPress: message.isMedia ? null : () async {
-                        await Clipboard.setData(ClipboardData(text: message.body ?? ''));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Message copied'), duration: Duration(seconds: 1)),
-                        );
+                      // Match familiar chat behaviour: a normal tap leaves
+                      // the message alone; holding any message opens its actions.
+                      onLongPress: () {
+                        setState(() {
+                          selectedMessageId = selected ? null : message.id;
+                        });
                       },
                       child: Align(
                         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
