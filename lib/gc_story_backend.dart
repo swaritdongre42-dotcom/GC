@@ -308,6 +308,41 @@ class GCStoryBackend {
     }
   }
 
+  /// Uploads an image used as an independent Story canvas layer.
+  /// Layer files live beside the Story's main media so the same bucket policies apply.
+  static Future<String> uploadStoryLayerImage({
+    required Uint8List bytes,
+    required String extension,
+    required String mimeType,
+  }) async {
+    final userId = _userId;
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw ArgumentError('Each added Story photo must be 10 MB or smaller.');
+    }
+    const allowed = {'image/jpeg', 'image/png', 'image/webp'};
+    if (!allowed.contains(mimeType)) {
+      throw ArgumentError('Story image layers support JPG, PNG and WebP.');
+    }
+    final suffix = Random.secure().nextInt(1 << 32).toRadixString(16);
+    final ext = extension.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final path = '$userId/layers/${DateTime.now().microsecondsSinceEpoch}_$suffix.$ext';
+    await _client.storage.from('gc-story-media').uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: mimeType, upsert: false),
+    );
+    return path;
+  }
+
+  static Future<void> removeStoryLayerImages(List<String> paths) async {
+    if (paths.isEmpty) return;
+    final prefix = '$_userId/layers/';
+    final safePaths = paths.where((path) => path.startsWith(prefix)).toList(growable: false);
+    if (safePaths.isNotEmpty) {
+      await _client.storage.from('gc-story-media').remove(safePaths);
+    }
+  }
+
   static Future<String> createMediaUrl(String path) {
     return _client.storage.from('gc-story-media').createSignedUrl(path, 3600);
   }
@@ -327,6 +362,10 @@ class GCStoryBackend {
   static Future<void> deleteStory(GCStoryItem story) async {
     if (story.userId != _userId) throw AuthException('You can only delete your own story.');
     await _client.from('gc_stories').delete().eq('id', story.id).eq('user_id', _userId);
-    await _client.storage.from('gc-story-media').remove([story.mediaPath]);
+    final layerPaths = story.overlays
+        .where((overlay) => overlay['type'] == 'image' && overlay['mediaPath'] is String)
+        .map((overlay) => overlay['mediaPath'] as String)
+        .toList(growable: false);
+    await _client.storage.from('gc-story-media').remove([story.mediaPath, ...layerPaths]);
   }
 }
