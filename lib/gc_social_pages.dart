@@ -679,7 +679,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? sharedBackgroundUrl;
   late final TextEditingController nicknameController;
   bool detailsExpanded = false;
-  String? selectedMessageId;
   late final Stream<List<Map<String, dynamic>>> messages;
   StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? pinnedSubscription;
@@ -922,8 +921,185 @@ class _GCConversationPageState extends State<GCConversationPage> {
     setState(() {
       replyingToId = message.id;
       replyingToPreview = body;
-      selectedMessageId = null;
     });
+  }
+
+  Future<void> _showMessageActions(
+    GCMessage message, {
+    required bool mine,
+    required bool isPinned,
+  }) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss message actions',
+      barrierColor: Colors.black.withValues(alpha: .58),
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        void closeThen(VoidCallback action) {
+          Navigator.of(dialogContext).pop();
+          action();
+        }
+
+        Widget menuAction({
+          required IconData icon,
+          required String label,
+          required VoidCallback onTap,
+          Color color = Colors.white,
+        }) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(width: 14),
+              Expanded(child: Text(label, style: TextStyle(color: color, fontSize: 16))),
+            ]),
+          ),
+        );
+
+        return SafeArea(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(dialogContext).pop(),
+            child: Center(
+              child: GestureDetector(
+                onTap: () {},
+                child: Material(
+                  color: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 330),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF202127),
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: Colors.white.withValues(alpha: .08)),
+                            boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 22)],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              for (final emoji in const ['❤️', '😂', '😮', '😢', '💯', '✅', '＋'])
+                                GestureDetector(
+                                  onTap: emoji == '＋'
+                                      ? () => closeThen(() => _showAllReactions(message))
+                                      : () => closeThen(() => _toggleReaction(message, emoji)),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                                    child: Text(emoji, style: const TextStyle(fontSize: 23)),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF202127).withValues(alpha: .97),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: Colors.white.withValues(alpha: .08)),
+                            boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 22)],
+                          ),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 7, 16, 8),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(_messageTime(message.createdAt),
+                                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                              ),
+                            ),
+                            menuAction(
+                              icon: Icons.reply_rounded,
+                              label: 'Reply',
+                              onTap: () => closeThen(() => _replyToMessage(message)),
+                            ),
+                            menuAction(
+                              icon: Icons.push_pin_outlined,
+                              label: isPinned ? 'Unpin' : 'Pin',
+                              onTap: () => closeThen(() => _togglePin(message)),
+                            ),
+                            menuAction(
+                              icon: Icons.copy_rounded,
+                              label: 'Copy',
+                              onTap: () => closeThen(() async {
+                                if (message.body != null) {
+                                  await Clipboard.setData(ClipboardData(text: message.body!));
+                                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Message copied')),
+                                  );
+                                }
+                              }),
+                            ),
+                            if (mine)
+                              menuAction(
+                                icon: Icons.delete_outline_rounded,
+                                label: 'Unsend',
+                                color: const Color(0xFFFF9BAA),
+                                onTap: () => closeThen(() async {
+                                  try {
+                                    await GCSocialBackend.unsendMessage(message.id);
+                                  } catch (error) {
+                                    if (mounted) setState(() => errorText = 'Could not unsend message: $error');
+                                  }
+                                }),
+                              ),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(scale: Tween<double>(begin: .96, end: 1).animate(curved), child: child),
+        );
+      },
+    );
+  }
+
+  Future<void> _showAllReactions(GCMessage message) async {
+    const reactions = ['❤️', '😂', '😮', '😢', '👍', '🙏', '🔥', '💯', '✅', '🥳', '👏', '😍'];
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF202127),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 26),
+          child: Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: 14,
+            runSpacing: 18,
+            children: [
+              for (final emoji in reactions)
+                InkWell(
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_toggleReaction(message, emoji));
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(7),
+                    child: Text(emoji, style: const TextStyle(fontSize: 31)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleReaction(GCMessage message, String reaction) async {
@@ -1404,7 +1580,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
                     final messageRow = displayRows[index];
                     final message = GCMessage.fromMap(messageRow);
                     final mine = message.senderId == currentId;
-                    final selected = selectedMessageId == message.id;
                     final replyRow = message.replyToId == null ? null : rowsById[message.replyToId];
                     final replyType = replyRow?['message_type'] as String? ?? 'text';
                     final replyPreview = switch (replyType) {
@@ -1419,11 +1594,11 @@ class _GCConversationPageState extends State<GCConversationPage> {
                       key: ValueKey(message.id),
                       // Match familiar chat behaviour: a normal tap leaves
                       // the message alone; holding any message opens its actions.
-                      onLongPress: () {
-                        setState(() {
-                          selectedMessageId = selected ? null : message.id;
-                        });
-                      },
+                      onLongPress: () => _showMessageActions(
+                        message,
+                        mine: mine,
+                        isPinned: isPinned,
+                      ),
                       child: Align(
                         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                         child: Container(
@@ -1506,49 +1681,6 @@ class _GCConversationPageState extends State<GCConversationPage> {
                                   ),
                                 ),
                               ]),
-                              if (selected)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 5),
-                                  child: Wrap(
-                                    spacing: 2,
-                                    runSpacing: 0,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    children: [
-                                      for (final emoji in const ['❤️', '😂', '😮', '😢', '👍', '🙏'])
-                                        IconButton(
-                                          visualDensity: VisualDensity.compact,
-                                          padding: const EdgeInsets.all(3),
-                                          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                          onPressed: savingMessageAction ? null : () => _toggleReaction(message, emoji),
-                                          icon: Text(emoji, style: const TextStyle(fontSize: 16)),
-                                        ),
-                                      TextButton(
-                                        onPressed: () => _replyToMessage(message),
-                                        child: const Text('Reply'),
-                                      ),
-                                      TextButton(
-                                        onPressed: savingMessageAction ? null : () => _togglePin(message),
-                                        child: Text(isPinned ? 'Unpin' : 'Pin'),
-                                      ),
-                                      if (mine)
-                                        TextButton(
-                                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF9BAA)),
-                                          onPressed: sending ? null : () async {
-                                            setState(() { sending = true; errorText = null; });
-                                            try {
-                                              await GCSocialBackend.unsendMessage(message.id);
-                                              if (mounted) setState(() => selectedMessageId = null);
-                                            } catch (e) {
-                                              if (mounted) setState(() => errorText = 'Could not unsend message: $e');
-                                            } finally {
-                                              if (mounted) setState(() => sending = false);
-                                            }
-                                          },
-                                          child: const Text('Unsend'),
-                                        ),
-                                    ],
-                                  ),
-                                ),
                             ],
                           ),
                         ),
