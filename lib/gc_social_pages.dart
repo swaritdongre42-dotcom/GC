@@ -679,7 +679,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
   String? sharedBackgroundUrl;
   late final TextEditingController nicknameController;
   bool detailsExpanded = false;
-  late final Stream<List<Map<String, dynamic>>> messages;
+  late Stream<List<Map<String, dynamic>>> messages;
   StreamSubscription<List<Map<String, dynamic>>>? themeSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? pinnedSubscription;
   final Set<String> pinnedMessageIds = {};
@@ -717,6 +717,16 @@ class _GCConversationPageState extends State<GCConversationPage> {
     );
     _loadPreferences();
     _watchSharedTheme();
+  }
+
+  Future<void> _refreshMessages() async {
+    if (!mounted) return;
+    setState(() {
+      messages = GCSocialBackend.watchMessages(widget.conversation.id);
+    });
+    // Let StreamBuilder attach to the new Supabase stream before completing
+    // the refresh gesture.
+    await Future<void>.delayed(const Duration(milliseconds: 450));
   }
 
   void _onOtherTypingChanged(bool typing) {
@@ -1478,6 +1488,11 @@ class _GCConversationPageState extends State<GCConversationPage> {
         titleSpacing: 4,
         actions: [
           IconButton(
+            tooltip: 'Refresh messages',
+            onPressed: _refreshMessages,
+            icon: Icon(Icons.refresh_rounded, color: _accentColor),
+          ),
+          IconButton(
             tooltip: 'Chat appearance and details',
             onPressed: _showConversationDetails,
             icon: Icon(Icons.palette_outlined, color: _accentColor),
@@ -1572,7 +1587,10 @@ class _GCConversationPageState extends State<GCConversationPage> {
                       colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .48), BlendMode.darken),
                     ),
                   ),
-                  child: ListView.builder(
+                  child: RefreshIndicator(
+                    onRefresh: _refreshMessages,
+                    child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   reverse: true,
                   itemCount: displayRows.length,
@@ -1687,7 +1705,8 @@ class _GCConversationPageState extends State<GCConversationPage> {
                       ),
                     );
                   },
-                ),
+                    ),
+                  ),
                 );
               },
             ),
