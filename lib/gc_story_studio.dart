@@ -834,7 +834,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                         left: 12,
                         right: 12,
                         child: Text(
-                          'Sharing $_publishedCount of \${widget.media.length}',
+                          'Sharing $_publishedCount of ${widget.media.length}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
@@ -938,7 +938,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
-                  '\${index + 1}',
+                  '${index + 1}',
                   style: TextStyle(
                     color: _pageIndex == index ? _studioBg : Colors.white70,
                     fontWeight: FontWeight.w800,
@@ -976,7 +976,9 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
               label: Text(
                 _publishing
                     ? 'Sharing…'
-                    : widget.media.length > 1 ? 'Share \${widget.media.length} Stories' : 'Share Story',
+                    : _photoCollageMode && widget.media.length > 1
+                        ? 'Share collage'
+                        : widget.media.length > 1 ? 'Share ${widget.media.length} Stories' : 'Share Story',
                 style: const TextStyle(fontWeight: FontWeight.w900),
               ),
             ),
@@ -1009,9 +1011,13 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Story', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
                   Text(
-                    widget.media.length > 1
-                        ? 'Canvas \${_pageIndex + 1} of \${widget.media.length}'
-                        : 'Drag · pinch · rotate layers',
+                    _photoCollageMode && widget.media.length > 1
+                        ? 'Photo collage · ${widget.media.length} photos'
+                        : _photoCollageMode
+                            ? 'Move · pinch · rotate your photo'
+                            : widget.media.length > 1
+                                ? 'Canvas ${_pageIndex + 1} of ${widget.media.length}'
+                                : 'Drag · pinch · rotate layers',
                     style: const TextStyle(color: Colors.white54, fontSize: 10),
                   ),
                 ]),
