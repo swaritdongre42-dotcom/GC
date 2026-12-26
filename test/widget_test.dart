@@ -237,8 +237,16 @@ void main() {
       expect(find.text('Design Team'), findsNothing);
     });
 
-    testWidgets('Home search opens the real user search page', (tester) async {
+    testWidgets('Home notifications open and user search works', (tester) async {
       await pumpHome(tester);
+
+      expect(find.byTooltip('Notifications'), findsOneWidget);
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.text('Sign in to view your notifications.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Search users'));
       await tester.pumpAndSettle();
@@ -247,37 +255,62 @@ void main() {
       expect(find.text('Search by someone’s name or GC username.'), findsOneWidget);
     });
 
-    testWidgets('Content tab shows an empty state until real publishing exists', (tester) async {
+    testWidgets('Content tab exposes real post and reel publishing', (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Content'));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Content is coming next'), findsOneWidget);
-      expect(find.text('Visual edits'), findsNothing);
+      expect(find.text('Content'), findsWidgets);
+      expect(find.text('Posts'), findsNothing);
+      expect(find.byTooltip('Create post or reel'), findsOneWidget);
+      expect(find.text('Content is coming next'), findsNothing);
     });
 
-    testWidgets('Profile tab shows the profile and the real email / user ID', (tester) async {
+    testWidgets('Profile tab shows the profile and account details use the GC username as ID', (tester) async {
       await pumpHome(tester);
 
       await tester.tap(find.text('Profile'));
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Test User'), findsOneWidget);
-     expect(find.text('@testuser'), findsNWidgets(2));
+      expect(find.text('@testuser'), findsNWidgets(2));
       expect(find.text('Testing GC.'), findsOneWidget);
+
+      // The own-profile overflow menu has been removed. Settings remains
+      // directly accessible from the profile navigation bar.
+      expect(find.byTooltip('Profile options'), findsNothing);
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+
+      // Settings is a long ListView. Its lower account actions are built only
+      // when scrolled into view, so scroll before asserting they are present.
+      expect(find.text('Settings'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Log out'),
+        400,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Log out'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('About GC'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('About GC'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Account info'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Account info'));
+      await tester.pumpAndSettle();
 
-      // Open the profile's three-dot menu.
-await tester.tap(find.byTooltip('Profile menu'));
-await tester.pumpAndSettle();
-
-// Open Account information from the menu.
-await tester.tap(find.text('Account information'));
-await tester.pumpAndSettle();
-
-      expect(find.text('test@example.com'), findsOneWidget);
-      expect(find.text(_testProfile.id), findsOneWidget);
+      expect(find.text('Account details'), findsOneWidget);
+      expect(find.text('@testuser'), findsOneWidget);
+      expect(find.text('Test User'), findsOneWidget);
+      expect(find.text(_testProfile.id), findsNothing);
+      expect(find.text('GC ID'), findsOneWidget);
     });
 
     testWidgets('Edit profile opens a page and validates the username', (tester) async {
@@ -292,7 +325,7 @@ await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Username'), 'ab');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
+      await _tapVisible(tester, find.widgetWithText(FilledButton, 'Save changes'));
       await tester.pump();
 
       expect(find.text(GCValidators.username('ab')!), findsOneWidget);

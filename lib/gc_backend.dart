@@ -7,9 +7,11 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'gc_profile.dart';
@@ -78,7 +80,7 @@ class GCBackend {
   GCBackend._();
 
   static const String _profileColumns =
-      'id, username, full_name, bio, avatar_url, created_at, updated_at';
+      'id, username, full_name, bio, avatar_url, banner_url, banner_style, is_private, created_at, updated_at';
 
   static bool _initialized = false;
 
@@ -118,7 +120,7 @@ class GCBackend {
   static SupabaseClient get _client => Supabase.instance.client;
 
   /// The signed-in user, restored from the device on a cold start.
-  static User? get currentUser => _client.auth.currentUser;
+  static User? get currentUser => _initialized ? _client.auth.currentUser : null;
 
   /// Emits whenever the user signs in or out or the session changes. Errors
   /// (for example a failed background token refresh) arrive as stream errors,
@@ -183,20 +185,80 @@ class GCBackend {
   /// the final server-side revoke can then fail.
   static Future<void> signOut() => _guard(() => _client.auth.signOut());
 
+  /// Deletes the authenticated account through a server-side Edge Function.
+  /// The service-role key is never shipped in the Flutter application.
+  static Future<void> deleteAccount() => _guard(() async {
+    final user = currentUser;
+    if (user == null) {
+      throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before deleting your account.');
+    }
+    await _client.functions.invoke('gc-delete-account');
+    // The function deletes the auth user. Clear this device's session too;
+    // AuthGate then returns to the signed-out flow.
+    await _client.auth.signOut();
+  });
+
   // ------------------------------------------------------------ profiles ----
 
   /// Returns `null` only when the request succeeded and the user has no
   /// profile yet. Failures throw, so a network problem is never mistaken for
   /// "no profile" (which would send the user to create a duplicate).
-  static Future<GCProfile?> fetchProfile(String userId) {
-    return _guard(() async {
-      final row = await _client
-          .from('profiles')
-          .select(_profileColumns)
-          .eq('id', userId)
-          .maybeSingle();
-      return row == null ? null : GCProfile.fromMap(row);
-    });
+  static Future<File> _profileCacheFile(String userId) async {
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory('${root.path}/gc_profile_cache');
+    if (!await directory.exists()) await directory.create(recursive: true);
+    return File('${directory.path}/$userId.json');
+  }
+
+  static Future<void> _saveProfileLocally(GCProfile profile) async {
+    try {
+      final file = await _profileCacheFile(profile.id);
+      await file.writeAsString(jsonEncode({
+        'id': profile.id,
+        'username': profile.username,
+        'full_name': profile.fullName,
+        'bio': profile.bio,
+        'avatar_url': profile.avatarUrl,
+        'banner_url': profile.bannerUrl,
+        'banner_style': profile.bannerStyle,
+        'is_private': profile.isPrivate,
+        'created_at': profile.createdAt?.toIso8601String(),
+        'updated_at': profile.updatedAt?.toIso8601String(),
+      }), flush: true);
+    } catch (_) {
+      // Local caching is best-effort and must not block profile updates.
+    }
+  }
+
+  static Future<void> cacheProfileForOffline(GCProfile profile) => _saveProfileLocally(profile);
+
+  static Future<GCProfile?> _readProfileLocally(String userId) async {
+    try {
+      final file = await _profileCacheFile(userId);
+      if (!await file.exists()) return null;
+      return GCProfile.fromMap(Map<String, dynamic>.from(jsonDecode(await file.readAsString()) as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<GCProfile?> fetchProfile(String userId) async {
+    try {
+      final profile = await _guard(() async {
+        final row = await _client
+            .from('profiles')
+            .select(_profileColumns)
+            .eq('id', userId)
+            .maybeSingle();
+        return row == null ? null : GCProfile.fromMap(row);
+      });
+      if (profile != null) await _saveProfileLocally(profile);
+      return profile;
+    } catch (_) {
+      final cached = await _readProfileLocally(userId);
+      if (cached != null) return cached;
+      rethrow;
+    }
   }
 
   static Future<GCProfile> createProfile({
@@ -251,6 +313,12 @@ class GCBackend {
         );
       }
       return GCProfile.fromMap(row);
+    });
+  }
+
+  static Future<void> setAccountVisibility({required bool isPrivate}) async {
+    await _guard(() async {
+      await _client.rpc('gc_set_account_visibility', params: {'make_private': isPrivate});
     });
   }
 
@@ -336,6 +404,71 @@ class GCBackend {
     }
     return GCProfile.fromMap(row);
   }
+
+  /// Saves one of GC's built-in profile banner designs.
+  static Future<GCProfile> setProfileBannerStyle({
+    required String userId,
+    required String style,
+  }) {
+    const allowed = {'aurora', 'violet', 'sunset', 'ocean', 'mono'};
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before changing your profile banner.');
+      }
+      if (!allowed.contains(style)) {
+        throw const GCException(GCErrorKind.generic, 'That profile banner design is not available.');
+      }
+      final row = await _client.from('profiles')
+          .update({'banner_url': null, 'banner_style': style})
+          .eq('id', userId).select(_profileColumns).maybeSingle();
+      if (row == null) {
+        throw const GCException(GCErrorKind.profileMissing, 'Your profile could not be found. Restart GC and try again.');
+      }
+      return GCProfile.fromMap(row);
+    });
+  }
+
+  /// Uploads a custom banner image and makes it the user's active banner.
+  static Future<GCProfile> uploadProfileBanner({
+    required String userId,
+    required Uint8List bytes,
+    required String extension,
+  }) {
+    return _guard(() async {
+      if (currentUser?.id != userId) {
+        throw const GCException(GCErrorKind.notSignedIn, 'Please sign in again before changing your profile banner.');
+      }
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+        throw const GCException(GCErrorKind.generic, 'Choose a banner image smaller than 8 MB.');
+      }
+      final normalized = extension.toLowerCase().replaceAll('.', '');
+      const mimeTypes = <String, String>{
+        'jpg': 'image/jpeg', 'jpeg': 'image/jpeg',
+        'png': 'image/png', 'webp': 'image/webp',
+      };
+      final contentType = mimeTypes[normalized];
+      if (contentType == null) {
+        throw const GCException(GCErrorKind.generic, 'Choose a JPG, PNG or WebP image.');
+      }
+      final path = '$userId/banner-${DateTime.now().microsecondsSinceEpoch}.$normalized';
+      await _client.storage.from('gc-profile-banners').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(contentType: contentType, cacheControl: '3600', upsert: false),
+      );
+      final url = _client.storage.from('gc-profile-banners').getPublicUrl(path);
+      final row = await _client.from('profiles')
+          .update({'banner_url': url})
+          .eq('id', userId).select(_profileColumns).maybeSingle();
+      if (row == null) {
+        throw const GCException(GCErrorKind.profileMissing, 'Your profile could not be found. Restart GC and try again.');
+      }
+      return GCProfile.fromMap(row);
+    });
+  }
+
+  /// Returns the profile to its built-in default banner.
+  static Future<GCProfile> removeProfileBanner(String userId) =>
+      setProfileBannerStyle(userId: userId, style: 'aurora');
 
   /// Searches public profiles by username or display name.
   /// Search is available only to signed-in users through the authenticated
