@@ -12,14 +12,16 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $gc_reply_check$
-  select exists (
-    select 1
-    from public.gc_messages parent
-    where parent.id = target_message
-      and parent.conversation_id = target_conversation
-  );
+  select
+    public.gc_is_conversation_member(target_conversation)
+    and exists (
+      select 1
+      from public.gc_messages parent
+      where parent.id = target_message
+        and parent.conversation_id = target_conversation
+    );
 $gc_reply_check$;
 
 revoke all on function public.gc_message_reply_matches_conversation(uuid, uuid) from public;
