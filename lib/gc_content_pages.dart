@@ -1172,19 +1172,13 @@ class _GCPostMediaState extends State<_GCPostMedia> {
     }
   }
 
-  Future<void> _retry() async {
-    if (_loading || _attempts >= 2) return;
-    setState(() { _loading = true; _attempts++; _url = null; _file = null; });
-    await _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) return const SizedBox(height: 230, child: Center(child: CircularProgressIndicator()));
     final file = _file;
     final url = _url;
     if (file == null && url == null) {
-      return SizedBox(height: 230, child: Center(child: TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh), label: const Text('Reload image'))));
+      return const SizedBox(height: 230, child: Center(child: Text('Image unavailable', style: TextStyle(color: Colors.white54))));
     }
     // Keep the source image's natural shape. The height cap prevents extreme
     // panoramas or very tall photos from dominating the entire feed card.
@@ -1194,13 +1188,9 @@ class _GCPostMediaState extends State<_GCPostMedia> {
       child: file != null
           ? Image.file(file, width: double.infinity, fit: BoxFit.contain)
           : Image.network(url!, width: double.infinity, fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => SizedBox(
+              errorBuilder: (_, _, _) => const SizedBox(
                 height: 230,
-                child: Center(child: TextButton.icon(
-                  onPressed: _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Reload image'),
-                )),
+                child: Center(child: Text('Image unavailable', style: TextStyle(color: Colors.white54))),
               )),
     );
   }
