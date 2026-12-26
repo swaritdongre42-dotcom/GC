@@ -1283,7 +1283,7 @@ class _GCConversationPageState extends State<GCConversationPage> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => errorText = 'Message could not be sent. Check your connection and try again.');
+      if (mounted) setState(() => errorText = 'Message could not be sent: $e');
     } finally {
       if (mounted) setState(() => sending = false);
     }
