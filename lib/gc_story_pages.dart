@@ -129,7 +129,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
             const Text('Stories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
             const Spacer(),
             IconButton(
-              tooltip: 'Refresh stories',
+              tooltip: _error == null ? 'Refresh stories' : 'Retry loading Stories',
               visualDensity: VisualDensity.compact,
               onPressed: _loading ? null : _load,
               icon: _loading
@@ -1057,7 +1057,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   const Text('Create story', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                   Text(
                     widget.media.length > 1
-                        ? (_index + 1).toString() + ' of ' + widget.media.length.toString() + ' · 24-hour Story'
+                        ? '${_index + 1} of ${widget.media.length} · 24-hour Story'
                         : '24-hour Story',
                     style: const TextStyle(fontSize: 10, color: Colors.white54),
                   ),
@@ -1082,7 +1082,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
                 ),
                 child: _busy
-                    ? Text(_uploadIndex.toString() + '/' + widget.media.length.toString())
+                    ? Text('$_uploadIndex/${widget.media.length}')
                     : const Text('Share', style: TextStyle(fontWeight: FontWeight.w900)),
               ),
             ]),
@@ -1196,7 +1196,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                                 child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                                   const CircularProgressIndicator(color: _storyLilac),
                                   const SizedBox(height: 12),
-                                  Text('Sharing ' + (_uploadIndex + 1).toString() + ' of ' + widget.media.length.toString()),
+                                  Text('Sharing ${_uploadIndex + 1} of ${widget.media.length}'),
                                 ])),
                               ),
                           ]);
@@ -1337,7 +1337,7 @@ class _GCStoryComposerPageState extends State<GCStoryComposerPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Row(children: [
-                      Text('Media ' + (_index + 1).toString() + '/' + widget.media.length.toString(),
+                      Text('Media ${_index + 1}/${widget.media.length}',
                         style: const TextStyle(color: Colors.white54, fontSize: 11)),
                       const Spacer(),
                       TextButton.icon(
