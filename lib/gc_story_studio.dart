@@ -98,7 +98,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     const width = 720;
     const height = 1280;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
     final paint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
@@ -823,7 +823,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                           () => setState(() { _drawMode = !_drawMode; _selectedLayerId = null; }),
                           active: _drawMode),
                         _toolButton(Icons.tune_rounded, 'Filter', _cycleFilter),
-                        if (!media.isVideo)
+                        if (!media.isVideo && !_photoCollageMode)
                           _toolButton(Icons.crop_rounded, 'Crop', _cropBackground),
                       ]),
                     ),
@@ -890,6 +890,8 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                 ),
               ),
           ]),
+        ),
+          ),
         ),
       if (widget.media.length > 1 && !_photoCollageMode)
         SizedBox(
@@ -1007,7 +1009,19 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
             ]),
           ),
           Expanded(child: _buildCanvas()),
-          _buildBottomPanel(),
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xD9171720),
+                  border: Border(top: BorderSide(color: Colors.white.withValues(alpha: .12))),
+                ),
+                child: _buildBottomPanel(),
+              ),
+            ),
+          ),
         ]),
       ),
     );
