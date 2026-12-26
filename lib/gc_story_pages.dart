@@ -92,7 +92,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
     final selected = await Navigator.of(context).push<List<GCMediaSelection>>(
       MaterialPageRoute(builder: (_) => const GCMediaPickerPage(
         kind: GCMediaPickerKind.all,
-        maxSelection: 10,
+        maxSelection: 8,
         title: 'Create a story',
       )),
     );
@@ -129,6 +129,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
           child: Row(children: [
             const Text('Stories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
             const Spacer(),
+            if (_error != null) const Text('Temporarily unavailable', style: TextStyle(fontSize: 10, color: Colors.white54)),
 
           ]),
         ),
@@ -378,6 +379,7 @@ class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
           child: Row(children: [
             const Text('Highlights', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
             const Spacer(),
+            if (_error != null) const Text('Unavailable', style: TextStyle(fontSize: 10, color: Colors.white54)),
 
           ]),
         ),
