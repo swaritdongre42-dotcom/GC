@@ -1041,9 +1041,11 @@ class _GCConversationPageState extends State<GCConversationPage> {
                               onTap: () => closeThen(() async {
                                 if (message.body != null) {
                                   await Clipboard.setData(ClipboardData(text: message.body!));
-                                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Message copied')),
-                                  );
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Message copied')),
+                                    );
+                                  }
                                 }
                               }),
                             ),
