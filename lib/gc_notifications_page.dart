@@ -136,11 +136,6 @@ class _GCNotificationsPageState extends State<GCNotificationsPage> {
         title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
-            tooltip: 'Refresh notifications',
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
             tooltip: 'Mark all as read',
             onPressed: !signedIn || _notifications.every((item) => item.isRead) || _markingAll
                 ? null
@@ -165,7 +160,7 @@ class _GCNotificationsPageState extends State<GCNotificationsPage> {
                         const SizedBox(height: 6),
                         Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
                         const SizedBox(height: 14),
-                        FilledButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+                        const Text('Notifications will update automatically when your connection is restored.', textAlign: TextAlign.center),
                       ]),
                     ))
                   : _notifications.isEmpty
