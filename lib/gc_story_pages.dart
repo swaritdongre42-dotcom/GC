@@ -1870,32 +1870,43 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
             Positioned(
               left: (constraints.maxWidth * ((overlay['x'] as num?)?.toDouble() ?? .5)).clamp(0.0, constraints.maxWidth - 20).toDouble(),
               top: (constraints.maxHeight * ((overlay['y'] as num?)?.toDouble() ?? .7)).clamp(0.0, constraints.maxHeight - 40).toDouble(),
-              child: overlay['type'] == 'emoji'
-                  ? FractionalTranslation(
-                      translation: const Offset(-0.5, -0.5),
-                      child: Text(overlay['text'] as String? ?? '✨', style: const TextStyle(fontSize: 36)),
-                    )
-                  : FractionalTranslation(
-                      translation: const Offset(-0.5, -0.5),
-                      child: Container(
-                        constraints: BoxConstraints(maxWidth: constraints.maxWidth - 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: Color((overlay['backgroundColor'] as num?)?.toInt() ?? 0x66000000),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          overlay['text'] as String? ?? '',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
-                            fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 19).clamp(12.0, 44.0),
-                            fontWeight: overlay['bold'] == false ? FontWeight.w500 : FontWeight.w800,
-                            shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+              child: FractionalTranslation(
+                translation: const Offset(-0.5, -0.5),
+                child: Transform.rotate(
+                  angle: (overlay['rotation'] as num?)?.toDouble() ?? 0,
+                  child: Transform.scale(
+                    scale: ((overlay['scale'] as num?)?.toDouble() ?? 1).clamp(.18, 3.4),
+                    child: overlay['type'] == 'emoji'
+                        ? Text(
+                            overlay['text'] as String? ?? '✨',
+                            style: TextStyle(
+                              fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 54).clamp(14.0, 110.0),
+                            ),
+                          )
+                        : Container(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth *
+                                  ((overlay['width'] as num?)?.toDouble() ?? .78).clamp(.1, .95),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: Color((overlay['backgroundColor'] as num?)?.toInt() ?? 0x66000000),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              overlay['text'] as String? ?? '',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Color((overlay['color'] as num?)?.toInt() ?? 0xFFFFFFFF),
+                                fontSize: ((overlay['fontSize'] as num?)?.toDouble() ?? 19).clamp(12.0, 66.0),
+                                fontWeight: overlay['bold'] == false ? FontWeight.w500 : FontWeight.w800,
+                                shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
+                  ),
+                ),
+              ),
             ),
       ]),
     );
