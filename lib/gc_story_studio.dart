@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -261,8 +260,9 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
   }
 
   void _startLayerGesture(String id) {
-    final layer = _draft.layers.where((item) => item.id == id).firstOrNull;
-    if (layer == null) return;
+    final index = _draft.layers.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    final layer = _draft.layers[index];
     _gestureStartScale = layer.scale;
     _gestureStartRotation = layer.rotation;
     _gestureStartCenter = Offset(layer.x, layer.y);
@@ -660,7 +660,6 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
         final maxWidth = constraints.maxWidth - 20;
         final maxHeight = constraints.maxHeight - 12;
         final width = (maxHeight * 9 / 16).clamp(1.0, maxWidth).toDouble();
-        final height = width * 16 / 9;
         final canvasSize = Size(width, height);
         return Center(
           child: SizedBox(
@@ -906,7 +905,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
 class _StoryDraft {
   Uint8List? croppedBackground;
   final List<_StoryLayer> layers = [];
-  final List<_StoryStroke> strokes = [];
+  List<_StoryStroke> strokes = [];
   int tint = 0;
 }
 
