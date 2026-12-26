@@ -849,7 +849,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
                         left: 12,
                         right: 12,
                         child: Text(
-                          'Sharing $_publishedCount of ${widget.media.length}',
+                          'Sharing $_publishedCount of ${_drafts.length}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
