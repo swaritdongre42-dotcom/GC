@@ -719,6 +719,12 @@ class _GCConversationPageState extends State<GCConversationPage> {
     _watchSharedTheme();
   }
 
+  Future<void> _refreshMessages() async {
+    if (!mounted) return;
+    setState(() => messages = GCSocialBackend.watchMessages(widget.conversation.id));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  }
+
   void _onOtherTypingChanged(bool typing) {
     if (!mounted) return;
     otherTypingTimer?.cancel();
