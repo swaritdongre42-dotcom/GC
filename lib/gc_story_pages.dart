@@ -129,14 +129,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
           child: Row(children: [
             const Text('Stories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
             const Spacer(),
-            IconButton(
-              tooltip: _error == null ? 'Refresh stories' : 'Retry loading Stories',
-              visualDensity: VisualDensity.compact,
-              onPressed: _loading ? null : _load,
-              icon: _loading
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: _storyLilac))
-                  : const Icon(Icons.refresh_rounded, size: 18, color: _storyLilac),
-            ),
+
           ]),
         ),
         Expanded(
@@ -385,13 +378,7 @@ class _GCStoryHighlightsStripState extends State<GCStoryHighlightsStrip> {
           child: Row(children: [
             const Text('Highlights', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
             const Spacer(),
-            if (_error != null)
-              IconButton(
-                tooltip: 'Refresh Highlights',
-                visualDensity: VisualDensity.compact,
-                onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded, size: 17, color: _storyLilac),
-              ),
+
           ]),
         ),
         Expanded(
