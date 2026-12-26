@@ -99,14 +99,15 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     const height = 1280;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    final bounds = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
     final paint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [Color(0xFF24164A), Color(0xFF65418A), Color(0xFFB36B91), Color(0xFF202A50)],
         stops: [0, .36, .72, 1],
-      ).createShader(const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
-    canvas.drawRect(const Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), paint);
+      ).createShader(bounds);
+    canvas.drawRect(bounds, paint);
     final picture = recorder.endRecording();
     final image = await picture.toImage(width, height);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -853,45 +854,65 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
       if (_selectedLayer != null) _buildSelectedLayerTools(),
       if (_drawMode)
         Container(
-          color: _studioBg,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 5),
-          child: Row(children: [
-            const Text('Brush', style: TextStyle(fontSize: 11, color: Colors.white70)),
-            Expanded(
-              child: Slider(
-                value: _brushWidth,
-                min: .003,
-                max: .025,
-                onChanged: _publishing ? null : (value) => setState(() => _brushWidth = value),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Undo',
-              onPressed: _publishing || _strokeUndo.isEmpty ? null : _undoDrawing,
-              icon: const Icon(Icons.undo_rounded, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Redo',
-              onPressed: _publishing || _strokeRedo.isEmpty ? null : _redoDrawing,
-              icon: const Icon(Icons.redo_rounded, size: 20),
-            ),
-            for (final color in const [0xFFFFFFFF, 0xFFFFB3D1, 0xFFD8B4FE, 0xFFFFD166, 0xFF80DEEA, 0xFF80CBC4, 0xFFA5D6A7, 0xFFFFAB91, 0xFFEF9A9A, 0xFFCE93D8, 0xFF9FA8DA, 0xFF90CAF9, 0xFF64B5F6, 0xFF4DB6AC, 0xFFFFF176, 0xFFFF8A65, 0xFFF48FB1, 0xFFB0BEC5])
-              GestureDetector(
-                onTap: () => setState(() => _brushColor = color),
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  margin: const EdgeInsets.only(left: 8),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(color),
-                    border: Border.all(color: _brushColor == color ? _studioAccent : Colors.white38, width: 2),
-                  ),
+          padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xB8171720),
+            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: .08))),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Text('Brush size', style: TextStyle(fontSize: 11, color: Colors.white70)),
+              Expanded(
+                child: Slider(
+                  value: _brushWidth,
+                  min: .003,
+                  max: .025,
+                  onChanged: _publishing ? null : (value) => setState(() => _brushWidth = value),
                 ),
               ),
+              IconButton(
+                tooltip: 'Undo',
+                onPressed: _publishing || _strokeUndo.isEmpty ? null : _undoDrawing,
+                icon: const Icon(Icons.undo_rounded, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Redo',
+                onPressed: _publishing || _strokeRedo.isEmpty ? null : _redoDrawing,
+                icon: const Icon(Icons.redo_rounded, size: 20),
+              ),
+            ]),
+            SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final color in const [
+                    0xFFFFFFFF, 0xFF111111, 0xFFFFB3D1, 0xFFD8B4FE,
+                    0xFFFFD166, 0xFF80DEEA, 0xFF80CBC4, 0xFFA5D6A7,
+                    0xFFFFAB91, 0xFFEF9A9A, 0xFFCE93D8, 0xFF9FA8DA,
+                    0xFF90CAF9, 0xFF64B5F6, 0xFF4DB6AC, 0xFFFFF176,
+                    0xFFFF8A65, 0xFFF48FB1, 0xFFB0BEC5, 0xFF9575CD,
+                  ])
+                    GestureDetector(
+                      onTap: () => setState(() => _brushColor = color),
+                      child: Container(
+                        width: 25,
+                        height: 25,
+                        margin: const EdgeInsets.only(right: 10, top: 4),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(color),
+                          border: Border.all(
+                            color: _brushColor == color ? _studioAccent : Colors.white38,
+                            width: _brushColor == color ? 3 : 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ]),
-        ),
-          ),
         ),
       if (widget.media.length > 1 && !_photoCollageMode)
         SizedBox(
