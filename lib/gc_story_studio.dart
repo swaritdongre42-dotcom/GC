@@ -493,8 +493,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
-  String _newId() => DateTime.now().microsecondsSinceEpoch.toString() +
-      '-' + _draft.layers.length.toString();
+  String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${_draft.layers.length}';
 
   Widget _toolButton(IconData icon, String label, VoidCallback onTap, {bool active = false}) {
     return GestureDetector(
@@ -660,7 +659,7 @@ class _GCStoryStudioPageState extends State<GCStoryStudioPage> {
         final maxWidth = constraints.maxWidth - 20;
         final maxHeight = constraints.maxHeight - 12;
         final width = (maxHeight * 9 / 16).clamp(1.0, maxWidth).toDouble();
-        final canvasSize = Size(width, height);
+        final height = width * 16 / 9;
         return Center(
           child: SizedBox(
             width: width,
