@@ -1150,7 +1150,6 @@ class _GCPostMediaState extends State<_GCPostMedia> {
   String? _url;
   File? _file;
   bool _loading = true;
-  int _attempts = 0;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
