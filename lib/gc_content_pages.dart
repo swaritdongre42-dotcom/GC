@@ -40,6 +40,30 @@ class GCContentPage extends StatefulWidget {
 
 class _GCContentPageState extends State<GCContentPage> {
   int _refreshKey = 0;
+  String _feedMode = 'for_you';
+
+  Widget _feedModeChoice(String value, String label) {
+    final selected = _feedMode == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: selected ? null : () => setState(() => _feedMode = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? _contentPurple : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            )),
+        ),
+      ),
+    );
+  }
 
   Future<void> _create() async {
     final type = await Navigator.of(context).push<String>(
@@ -63,18 +87,27 @@ class _GCContentPageState extends State<GCContentPage> {
   Widget build(BuildContext context) => SafeArea(
     child: Stack(fit: StackFit.expand, children: [
       GCReelsFeed(
-        key: ValueKey('reels-$_refreshKey'),
+        key: ValueKey('reels-$_refreshKey-$_feedMode'),
         currentUserId: widget.currentUserId,
         isActive: widget.isActive,
+        followingOnly: _feedMode == 'following',
       ),
       Positioned(
-        top: 4,
-        left: 18,
-        child: IgnorePointer(
-          child: Text('Reels', style: TextStyle(
-            fontSize: 25, fontWeight: FontWeight.w900,
-            color: Colors.white, shadows: [Shadow(color: Colors.black87, blurRadius: 12)],
-          )),
+        top: 6,
+        left: 14,
+        right: 156,
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: .48),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: .12)),
+          ),
+          child: Row(children: [
+            _feedModeChoice('for_you', 'For you'),
+            _feedModeChoice('following', 'Following'),
+          ]),
         ),
       ),
       Positioned(
@@ -1456,7 +1489,13 @@ class GCContentDetailPage extends StatelessWidget {
 class GCReelsFeed extends StatefulWidget {
   final String currentUserId;
   final bool isActive;
-  const GCReelsFeed({super.key, required this.currentUserId, this.isActive = true});
+  final bool followingOnly;
+  const GCReelsFeed({
+    super.key,
+    required this.currentUserId,
+    this.isActive = true,
+    this.followingOnly = false,
+  });
   @override
   State<GCReelsFeed> createState() => _GCReelsFeedState();
 }
@@ -1470,9 +1509,24 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
   @override
   void initState() { super.initState(); unawaited(_load()); }
 
+  @override
+  void didUpdateWidget(covariant GCReelsFeed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.followingOnly != widget.followingOnly) {
+      unawaited(_load());
+    }
+  }
+
   Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final rows = await GCContentBackend.fetchFeed(contentType: 'reel');
+      final authorIds = widget.followingOnly
+          ? await GCSocialBackend.fetchFollowingUserIds()
+          : null;
+      final rows = await GCContentBackend.fetchFeed(
+        contentType: 'reel',
+        authorIds: authorIds,
+      );
       if (mounted) setState(() { _reels = rows; _error = null; });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
