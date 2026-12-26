@@ -8,6 +8,7 @@ import 'gc_image_editor.dart';
 import 'gc_media_picker.dart';
 import 'gc_profile.dart';
 import 'gc_story_backend.dart';
+import 'gc_story_studio.dart';
 import 'gc_safety_pages.dart';
 import 'gc_social_backend.dart';
 
@@ -97,7 +98,7 @@ class _GCStoriesStripState extends State<GCStoriesStrip> {
     );
     if (selected == null || selected.isEmpty || !mounted) return;
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => GCStoryComposerPage(media: selected)),
+      MaterialPageRoute(builder: (_) => GCStoryStudioPage(media: selected)),
     );
     if (created == true && mounted) await _load();
   }
@@ -1469,6 +1470,7 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
   late int _groupIndex;
   late int _storyIndex;
   String? _url;
+  Map<String, String> _overlayImageUrls = const {};
   VideoPlayerController? _video;
   Timer? _timer;
   bool _loading = true;
@@ -1508,12 +1510,19 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
     oldVideo?.removeListener(_onVideoTick);
     await oldVideo?.dispose();
     if (!mounted || token != _loadToken) return;
-    setState(() { _loading = true; _url = null; _error = null; _paused = false; });
+    setState(() { _loading = true; _url = null; _overlayImageUrls = const {}; _error = null; _paused = false; });
     try {
       if (!_isMine && _story.expiresAt.isAfter(DateTime.now())) {
         await GCStoryBackend.markViewed(_story.id);
       }
       final url = await GCStoryBackend.createMediaUrl(_story.mediaPath);
+      final layerPaths = _story.overlays
+          .where((overlay) => overlay['type'] == 'image' && overlay['mediaPath'] is String)
+          .map((overlay) => overlay['mediaPath'] as String)
+          .toSet();
+      final layerEntries = await Future.wait(layerPaths.map((path) async =>
+          MapEntry(path, await GCStoryBackend.createMediaUrl(path))));
+      final overlayImageUrls = Map<String, String>.fromEntries(layerEntries);
       if (!mounted || token != _loadToken) return;
       if (_story.isVideo) {
         final controller = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -1526,10 +1535,10 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
         await controller.setLooping(false);
         await controller.setVolume(_muted ? 0 : 1);
         controller.addListener(_onVideoTick);
-        setState(() { _url = url; _loading = false; });
+        setState(() { _url = url; _overlayImageUrls = overlayImageUrls; _loading = false; });
         await controller.play();
       } else {
-        setState(() { _url = url; _loading = false; });
+        setState(() { _url = url; _overlayImageUrls = overlayImageUrls; _loading = false; });
         _timer = Timer(const Duration(seconds: 5), _advance);
       }
     } catch (_) {
@@ -1823,6 +1832,39 @@ class _GCStoryViewerPageState extends State<GCStoryViewerPage> {
           Positioned.fill(
             child: CustomPaint(painter: _GCStoryStrokePainter(strokes)),
           ),
+        for (final overlay in story.overlays)
+          if (overlay['type'] == 'image')
+            Builder(builder: (context) {
+              final path = overlay['mediaPath'] as String?;
+              final imageUrl = path == null ? null : _overlayImageUrls[path];
+              if (imageUrl == null) return const SizedBox.shrink();
+              final widthFactor = ((overlay['width'] as num?)?.toDouble() ?? .48)
+                  .clamp(.08, .92);
+              final scale = ((overlay['scale'] as num?)?.toDouble() ?? 1)
+                  .clamp(.15, 3.2);
+              final aspectRatio = ((overlay['aspectRatio'] as num?)?.toDouble() ?? 1)
+                  .clamp(.15, 5.0);
+              final width = constraints.maxWidth * widthFactor * scale;
+              return Positioned(
+                left: (constraints.maxWidth * ((overlay['x'] as num?)?.toDouble() ?? .5))
+                    .clamp(0.0, constraints.maxWidth).toDouble(),
+                top: (constraints.maxHeight * ((overlay['y'] as num?)?.toDouble() ?? .5))
+                    .clamp(0.0, constraints.maxHeight).toDouble(),
+                child: FractionalTranslation(
+                  translation: const Offset(-.5, -.5),
+                  child: Transform.rotate(
+                    angle: (overlay['rotation'] as num?)?.toDouble() ?? 0,
+                    child: Image.network(
+                      imageUrl,
+                      width: width,
+                      height: width / aspectRatio,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              );
+            }),
         for (final overlay in story.overlays)
           if (overlay['type'] == 'text' || overlay['type'] == 'emoji')
             Positioned(
