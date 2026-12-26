@@ -1527,7 +1527,11 @@ class _GCReelsFeedState extends State<GCReelsFeed> {
 
   Future<void> _load() async {
     final generation = ++_loadGeneration;
-    if (mounted) setState(() { _loading = true; _error = null; });
+    if (mounted) setState(() {
+      // Keep the current reel visible while a pull-to-refresh request runs.
+      _loading = _reels.isEmpty;
+      _error = null;
+    });
     try {
       final authorIds = widget.followingOnly
           ? await GCSocialBackend.fetchFollowingUserIds()
